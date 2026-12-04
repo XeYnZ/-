@@ -1,0 +1,4126 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>にげろ！プリン容疑 3D / Run! Pudding Suspect 3D</title>
+  <!-- Google Fonts for pastel comic typography -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=M+PLUS+Rounded+1c:wght@700;800;900&display=swap" rel="stylesheet" />
+  <!-- Three.js r128 UMD CDN for rock-solid global THREE support -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    :root {
+      --cream: #fff9f0;
+      --ink: #402e32;
+      --caramel: #c96a2b;
+      --pudding: #ffd966;
+      --mint: #8be0c3;
+      --pink: #ff9eb5;
+      --danger: #ff5a6e;
+      --sky: #a8e0ff;
+      --lavender: #c9b6ff;
+      --shadow: 4px 4px 0 var(--ink);
+      --shadow-sm: 3px 3px 0 var(--ink);
+      --shadow-lg: 6px 6px 0 var(--ink);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100dvh;
+      overflow: hidden;
+      background: #b7e9ff;
+      color: var(--ink);
+      font-family: 'M PLUS Rounded 1c', 'Fredoka', system-ui, -apple-system, sans-serif;
+      touch-action: none;
+    }
+
+    /* Full-viewport 3D Canvas */
+    #gameCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100dvh;
+      display: block;
+      z-index: 1;
+      touch-action: none;
+    }
+
+    /* Screen FX Overlays (Siren pulse, Rampage rainbow, Speed lines) */
+    #fxLayer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 5;
+      overflow: hidden;
+    }
+
+    #dangerVignette {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      transition: opacity 0.15s ease;
+      background: radial-gradient(circle at center, transparent 52%, rgba(255, 58, 94, 0.52) 100%);
+    }
+
+    #rampageVignette {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+      box-shadow: inset 0 0 55px 14px rgba(255, 217, 102, 0.7), inset 0 0 100px 20px rgba(255, 158, 181, 0.45);
+      animation: rainbowBorder 0.7s linear infinite;
+    }
+
+    @keyframes rainbowBorder {
+      0% { filter: hue-rotate(0deg); }
+      100% { filter: hue-rotate(360deg); }
+    }
+
+    #hitFlash {
+      position: absolute;
+      inset: 0;
+      background: rgba(255, 90, 110, 0.48);
+      opacity: 0;
+      transition: opacity 0.12s ease;
+    }
+
+    #speedLines {
+      position: absolute;
+      inset: -10%;
+      opacity: 0;
+      transition: opacity 0.15s ease;
+      background: repeating-conic-gradient(
+        from 0deg,
+        transparent 0deg 8deg,
+        rgba(255, 255, 255, 0.24) 8deg 9.5deg
+      );
+      mask-image: radial-gradient(circle, transparent 42%, black 78%);
+      -webkit-mask-image: radial-gradient(circle, transparent 42%, black 78%);
+    }
+
+    /* Floating Comic Popups */
+    #popupLayer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 15;
+      overflow: hidden;
+    }
+
+    .comic-pop {
+      position: absolute;
+      left: 50%;
+      top: 32%;
+      transform: translate(-50%, -50%) scale(0.6) rotate(-4deg);
+      padding: 6px 16px;
+      border-radius: 999px;
+      border: 3px solid var(--ink);
+      box-shadow: var(--shadow-sm);
+      font-weight: 900;
+      font-size: clamp(1rem, 3.2vw, 1.45rem);
+      white-space: nowrap;
+      letter-spacing: 0.02em;
+      animation: popUpFloat 0.95s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes popUpFloat {
+      0% { opacity: 0; transform: translate(-50%, -20%) scale(0.55) rotate(-6deg); }
+      18% { opacity: 1; transform: translate(-50%, -60%) scale(1.12) rotate(3deg); }
+      35% { opacity: 1; transform: translate(-50%, -75%) scale(1) rotate(-2deg); }
+      100% { opacity: 0; transform: translate(-50%, -155%) scale(0.92) rotate(2deg); }
+    }
+
+    /* Virtual Drag Steering Indicator */
+    #dragIndicator {
+      position: fixed;
+      width: 68px;
+      height: 68px;
+      border-radius: 50%;
+      border: 3px dashed rgba(64, 46, 50, 0.45);
+      background: rgba(255, 249, 240, 0.28);
+      pointer-events: none;
+      z-index: 12;
+      display: none;
+      transform: translate(-50%, -50%);
+    }
+    #dragKnob {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: var(--pudding);
+      border: 3px solid var(--ink);
+      transform: translate(-50%, -50%);
+    }
+
+    /* HUD Layer */
+    #hud {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 20;
+      padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+      display: none;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .hud-top {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: start;
+      gap: 8px;
+      width: 100%;
+    }
+
+    .hud-left {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 6px;
+    }
+
+    .hud-center {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      min-width: 190px;
+      max-width: 320px;
+    }
+
+    .hud-right {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+    }
+
+    .pill {
+      background: var(--cream);
+      border: 3px solid var(--ink);
+      border-radius: 999px;
+      box-shadow: var(--shadow-sm);
+      padding: 4px 12px;
+      font-weight: 900;
+      font-size: 0.85rem;
+      line-height: 1.25;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--ink);
+    }
+
+    .dist-pill {
+      background: var(--pudding);
+      font-size: clamp(1.1rem, 3.2vw, 1.55rem);
+      padding: 5px 15px;
+      letter-spacing: 0.02em;
+    }
+
+    .town-pill {
+      background: var(--mint);
+      font-size: 0.78rem;
+    }
+
+    .charge-pill {
+      background: var(--pink);
+      font-size: 0.74rem;
+      max-width: 240px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .goal-chip {
+      background: rgba(255, 249, 240, 0.94);
+      font-size: 0.74rem;
+      padding: 3px 10px;
+    }
+
+    /* Police Gap Meter */
+    .police-card {
+      width: 100%;
+      background: var(--cream);
+      border: 3px solid var(--ink);
+      border-radius: 16px;
+      box-shadow: var(--shadow-sm);
+      padding: 6px 10px;
+    }
+
+    .police-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.75rem;
+      font-weight: 900;
+      margin-bottom: 4px;
+    }
+
+    .gap-bar-track {
+      width: 100%;
+      height: 13px;
+      background: #f0e4d7;
+      border: 2.5px solid var(--ink);
+      border-radius: 999px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .gap-bar-fill {
+      height: 100%;
+      width: 70%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--danger), var(--pudding), var(--mint));
+      transition: width 0.08s linear;
+    }
+
+    .pressure-tag {
+      font-size: 0.66rem;
+      background: var(--danger);
+      color: #fff;
+      padding: 1px 6px;
+      border-radius: 999px;
+      border: 2px solid var(--ink);
+      display: none;
+    }
+
+    /* Rampage 6-pip Meter */
+    .rampage-wrap {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      background: var(--cream);
+      border: 3px solid var(--ink);
+      border-radius: 999px;
+      padding: 4px 10px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .rampage-label {
+      font-size: 0.7rem;
+      font-weight: 900;
+      margin-right: 2px;
+    }
+
+    .pip {
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      border: 2.5px solid var(--ink);
+      background: #efe3d5;
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+
+    .pip.filled {
+      background: var(--pudding);
+      transform: scale(1.12);
+    }
+
+    .pip.rampage {
+      background: linear-gradient(135deg, #ff6b9d, #ffd966, #6ef3c6, #87c5ff);
+      animation: pipPulse 0.35s infinite alternate;
+    }
+
+    @keyframes pipPulse {
+      from { transform: scale(1); }
+      to { transform: scale(1.24); }
+    }
+
+    /* HUD Icon Buttons */
+    .hud-btn-row {
+      display: flex;
+      gap: 6px;
+      pointer-events: auto;
+    }
+
+    .icon-btn {
+      pointer-events: auto;
+      width: 42px;
+      height: 42px;
+      border-radius: 13px;
+      border: 3px solid var(--ink);
+      background: var(--cream);
+      box-shadow: var(--shadow-sm);
+      font-size: 1.15rem;
+      font-weight: 900;
+      color: var(--ink);
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      transition: transform 0.08s ease;
+    }
+
+    .icon-btn:active {
+      transform: translate(2px, 2px);
+      box-shadow: 1px 1px 0 var(--ink);
+    }
+
+    /* Bottom Action Controls (Touch & Mouse friendly!) */
+    .hud-bottom {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      width: 100%;
+      gap: 10px;
+      padding-bottom: 4px;
+    }
+
+    .action-btn {
+      pointer-events: auto;
+      position: relative;
+      overflow: hidden;
+      min-width: 108px;
+      height: 76px;
+      padding: 8px 14px;
+      border-radius: 22px;
+      border: 3.5px solid var(--ink);
+      box-shadow: var(--shadow);
+      font-family: inherit;
+      font-weight: 900;
+      color: var(--ink);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      transition: transform 0.07s ease, box-shadow 0.07s ease;
+      touch-action: manipulation;
+    }
+
+    .action-btn:active, .action-btn.pressed {
+      transform: translate(3px, 3px) scale(0.96);
+      box-shadow: 1px 1px 0 var(--ink);
+    }
+
+    .btn-slide {
+      background: linear-gradient(180deg, #b8f5e0 0%, var(--mint) 100%);
+    }
+
+    .btn-jump {
+      background: linear-gradient(180deg, #ffeb99 0%, var(--pudding) 100%);
+    }
+
+    .action-title {
+      font-size: 0.96rem;
+      line-height: 1.1;
+      position: relative;
+      z-index: 2;
+    }
+
+    .action-sub {
+      font-size: 0.68rem;
+      opacity: 0.85;
+      position: relative;
+      z-index: 2;
+    }
+
+    .dash-cd-fill {
+      position: absolute;
+      left: 0;
+      bottom: 0;
+      height: 100%;
+      width: 100%;
+      background: rgba(255, 255, 255, 0.42);
+      transform-origin: left center;
+      transform: scaleX(0);
+      z-index: 1;
+      pointer-events: none;
+    }
+
+    .jump-pips {
+      display: flex;
+      gap: 5px;
+      margin-top: 2px;
+      position: relative;
+      z-index: 2;
+    }
+
+    .jump-pip {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      border: 2px solid var(--ink);
+      background: var(--cream);
+    }
+
+    .jump-pip.ready {
+      background: var(--caramel);
+    }
+
+    .hud-bottom-hint {
+      background: rgba(255, 249, 240, 0.86);
+      border: 2.5px solid var(--ink);
+      border-radius: 999px;
+      padding: 4px 12px;
+      font-size: 0.72rem;
+      font-weight: 800;
+      box-shadow: 2px 2px 0 var(--ink);
+      text-align: center;
+      transition: opacity 0.5s ease;
+    }
+
+    /* Modals & Overlays */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: rgba(64, 46, 50, 0.34);
+      backdrop-filter: blur(3px);
+      -webkit-backdrop-filter: blur(3px);
+      overflow-y: auto;
+    }
+
+    .overlay.active {
+      display: flex;
+    }
+
+    #titleOverlay {
+      background: rgba(64, 46, 50, 0.16);
+      backdrop-filter: blur(1px);
+      -webkit-backdrop-filter: blur(1px);
+    }
+
+    .card {
+      width: min(500px, 95vw);
+      max-height: 92dvh;
+      overflow-y: auto;
+      background: var(--cream);
+      border: 4px solid var(--ink);
+      border-radius: 26px;
+      box-shadow: var(--shadow-lg);
+      padding: 20px 20px 18px;
+      text-align: center;
+      position: relative;
+    }
+
+    .title-badge {
+      display: inline-block;
+      background: var(--danger);
+      color: #fff;
+      border: 3px solid var(--ink);
+      border-radius: 999px;
+      padding: 3px 14px;
+      font-size: 0.76rem;
+      font-weight: 900;
+      box-shadow: var(--shadow-sm);
+      margin-bottom: 8px;
+      transform: rotate(-2deg);
+    }
+
+    h1.game-title {
+      margin: 0;
+      font-size: clamp(1.65rem, 5.2vw, 2.35rem);
+      line-height: 1.15;
+      color: var(--ink);
+      text-shadow: 2px 2px 0 var(--pudding);
+      font-weight: 900;
+    }
+
+    .subtitle {
+      margin: 6px 0 12px;
+      font-size: 0.86rem;
+      font-weight: 800;
+      color: #6d5258;
+    }
+
+    /* Difficulty Segmented Pill */
+    .diff-switch {
+      display: inline-flex;
+      background: #efe3d5;
+      border: 3px solid var(--ink);
+      border-radius: 999px;
+      padding: 4px;
+      gap: 4px;
+      margin: 6px 0 12px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .diff-btn {
+      border: 2.5px solid transparent;
+      border-radius: 999px;
+      padding: 6px 14px;
+      font-family: inherit;
+      font-weight: 900;
+      font-size: 0.84rem;
+      cursor: pointer;
+      background: transparent;
+      color: var(--ink);
+      transition: all 0.12s ease;
+    }
+
+    .diff-btn.active-hard {
+      background: var(--pudding);
+      border-color: var(--ink);
+      box-shadow: 2px 2px 0 var(--ink);
+    }
+
+    .diff-btn.active-extreme {
+      background: var(--danger);
+      color: #fff;
+      border-color: var(--ink);
+      box-shadow: 2px 2px 0 var(--ink);
+    }
+
+    .controls-box {
+      background: #fff3df;
+      border: 3px solid var(--ink);
+      border-radius: 18px;
+      padding: 10px 12px;
+      margin: 10px 0 14px;
+      text-align: left;
+      font-size: 0.78rem;
+      font-weight: 800;
+      display: grid;
+      gap: 6px;
+    }
+
+    .ctrl-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .kbd {
+      display: inline-block;
+      background: var(--cream);
+      border: 2px solid var(--ink);
+      border-radius: 8px;
+      padding: 1px 7px;
+      font-size: 0.72rem;
+      box-shadow: 1px 2px 0 var(--ink);
+      white-space: nowrap;
+    }
+
+    .btn-primary {
+      width: 100%;
+      padding: 14px 20px;
+      border-radius: 18px;
+      border: 3.5px solid var(--ink);
+      background: linear-gradient(180deg, #ffe680 0%, var(--pudding) 100%);
+      box-shadow: var(--shadow);
+      font-family: inherit;
+      font-size: 1.2rem;
+      font-weight: 900;
+      color: var(--ink);
+      cursor: pointer;
+      transition: transform 0.08s ease;
+    }
+
+    .btn-primary:active {
+      transform: translate(3px, 3px);
+      box-shadow: 1px 1px 0 var(--ink);
+    }
+
+    .btn-row {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .btn-secondary {
+      padding: 10px 12px;
+      border-radius: 14px;
+      border: 3px solid var(--ink);
+      background: var(--cream);
+      box-shadow: var(--shadow-sm);
+      font-family: inherit;
+      font-size: 0.86rem;
+      font-weight: 900;
+      color: var(--ink);
+      cursor: pointer;
+      transition: transform 0.08s ease;
+    }
+
+    .btn-secondary:active {
+      transform: translate(2px, 2px);
+      box-shadow: 1px 1px 0 var(--ink);
+    }
+
+    .btn-mint { background: var(--mint); }
+    .btn-pink { background: var(--pink); }
+    .btn-sky { background: var(--sky); }
+
+    .toggles-bar {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin-top: 12px;
+    }
+
+    .chip-toggle {
+      border: 2.5px solid var(--ink);
+      border-radius: 999px;
+      background: #fff;
+      padding: 5px 11px;
+      font-family: inherit;
+      font-size: 0.76rem;
+      font-weight: 900;
+      color: var(--ink);
+      cursor: pointer;
+      box-shadow: 2px 2px 0 var(--ink);
+    }
+
+    .chip-toggle.on {
+      background: var(--mint);
+    }
+
+    .daily-seed-note {
+      margin-top: 10px;
+      font-size: 0.72rem;
+      font-weight: 800;
+      color: #7c6268;
+    }
+
+    /* Arrest Screen Specifics */
+    .arrest-banner {
+      background: var(--danger);
+      color: #fff;
+      border: 3px solid var(--ink);
+      border-radius: 16px;
+      padding: 8px 14px;
+      font-size: 1.35rem;
+      font-weight: 900;
+      box-shadow: var(--shadow-sm);
+      margin-bottom: 10px;
+    }
+
+    .arrest-dist {
+      font-size: 2.4rem;
+      font-weight: 900;
+      color: var(--caramel);
+      line-height: 1.1;
+      margin: 4px 0;
+    }
+
+    .new-record-badge {
+      display: none;
+      background: var(--pudding);
+      border: 2.5px solid var(--ink);
+      border-radius: 999px;
+      padding: 2px 12px;
+      font-size: 0.78rem;
+      font-weight: 900;
+      margin-bottom: 6px;
+      box-shadow: 2px 2px 0 var(--ink);
+    }
+
+    .confession-box {
+      background: #fff3df;
+      border: 3px solid var(--ink);
+      border-radius: 16px;
+      padding: 10px 12px;
+      margin: 10px 0;
+      text-align: left;
+      font-size: 0.84rem;
+      font-weight: 800;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin: 10px 0 14px;
+    }
+
+    .stat-box {
+      background: #fff;
+      border: 2.5px solid var(--ink);
+      border-radius: 14px;
+      padding: 8px;
+      box-shadow: 2px 2px 0 var(--ink);
+    }
+
+    .stat-label {
+      font-size: 0.7rem;
+      color: #7a6066;
+      font-weight: 800;
+    }
+
+    .stat-val {
+      font-size: 1.12rem;
+      font-weight: 900;
+      color: var(--ink);
+    }
+
+    /* Profile & Ranking Forms */
+    .form-grid {
+      display: grid;
+      gap: 10px;
+      text-align: left;
+      margin: 12px 0;
+    }
+
+    .form-label {
+      display: block;
+      font-size: 0.76rem;
+      font-weight: 900;
+      margin-bottom: 4px;
+    }
+
+    select, input[type="number"], input[type="text"], input[type="password"] {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 12px;
+      border: 3px solid var(--ink);
+      background: #fff;
+      font-family: inherit;
+      font-size: 0.9rem;
+      font-weight: 800;
+      color: var(--ink);
+    }
+
+    .profile-preview {
+      background: var(--pudding);
+      border: 3px solid var(--ink);
+      border-radius: 16px;
+      padding: 10px;
+      font-size: 1.15rem;
+      font-weight: 900;
+      box-shadow: var(--shadow-sm);
+      margin-bottom: 10px;
+    }
+
+    .rank-tabs {
+      display: flex;
+      gap: 6px;
+      justify-content: center;
+      margin: 10px 0;
+    }
+
+    .rank-list {
+      display: grid;
+      gap: 6px;
+      max-height: 270px;
+      overflow-y: auto;
+      padding: 2px;
+      margin-bottom: 10px;
+      text-align: left;
+    }
+
+    .rank-item {
+      display: grid;
+      grid-template-columns: 36px 1fr auto;
+      align-items: center;
+      gap: 8px;
+      background: #fff;
+      border: 2.5px solid var(--ink);
+      border-radius: 13px;
+      padding: 7px 10px;
+      font-weight: 900;
+      font-size: 0.84rem;
+    }
+
+    .rank-item.me {
+      background: #fff0b8;
+    }
+
+    .rank-pos {
+      text-align: center;
+      background: var(--sky);
+      border: 2px solid var(--ink);
+      border-radius: 9px;
+      padding: 2px 0;
+      font-size: 0.78rem;
+    }
+
+    .rank-item:nth-child(1) .rank-pos { background: var(--pudding); }
+    .rank-item:nth-child(2) .rank-pos { background: #e3e8ee; }
+    .rank-item:nth-child(3) .rank-pos { background: #f3c19d; }
+
+    details.sync-details {
+      text-align: left;
+      background: #fff3df;
+      border: 2.5px solid var(--ink);
+      border-radius: 14px;
+      padding: 8px 10px;
+      margin-bottom: 10px;
+      font-size: 0.76rem;
+      font-weight: 800;
+    }
+
+    details.sync-details summary {
+      cursor: pointer;
+      font-weight: 900;
+    }
+
+    .status-toast {
+      position: fixed;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 60;
+      background: var(--ink);
+      color: var(--cream);
+      padding: 7px 16px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 900;
+      display: none;
+    }
+
+    /* Responsive adjustments for compact mobile screens */
+    @media (max-width: 640px) {
+      .hud-top {
+        grid-template-columns: 1fr auto;
+      }
+      .hud-center {
+        grid-column: 1 / -1;
+        order: 3;
+        width: 100%;
+        max-width: none;
+        min-width: 0;
+      }
+      .action-btn {
+        min-width: 96px;
+        height: 68px;
+        border-radius: 19px;
+      }
+      .hud-bottom-hint {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Full-viewport 3D WebGL Canvas -->
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- Visual Screen FX Layer -->
+  <div id="fxLayer">
+    <div id="speedLines"></div>
+    <div id="dangerVignette"></div>
+    <div id="rampageVignette"></div>
+    <div id="hitFlash"></div>
+  </div>
+
+  <!-- Comic Floating Callouts -->
+  <div id="popupLayer"></div>
+
+  <!-- Virtual 2D Drag Indicator -->
+  <div id="dragIndicator"><div id="dragKnob"></div></div>
+
+  <!-- Toast message (never uses alert/confirm) -->
+  <div id="statusToast" class="status-toast"></div>
+
+  <!-- Active Gameplay HUD -->
+  <div id="hud">
+    <div class="hud-top">
+      <div class="hud-left">
+        <div class="pill dist-pill" id="hudDist">0 m</div>
+        <div class="pill town-pill" id="hudTown">1. 商店街</div>
+        <div class="pill charge-pill" id="hudCharge">🍮 冷蔵庫無断開封容疑</div>
+      </div>
+
+      <div class="hud-center">
+        <div class="police-card">
+          <div class="police-header">
+            <span id="hudPoliceLabel">🚨 警察との距離</span>
+            <span style="display:flex;align-items:center;gap:5px;">
+              <span class="pressure-tag" id="hudPressureTag">+0.25m/s</span>
+              <span id="hudGapVal">24.0m</span>
+            </span>
+          </div>
+          <div class="gap-bar-track">
+            <div class="gap-bar-fill" id="hudGapBar"></div>
+          </div>
+        </div>
+        <div class="rampage-wrap">
+          <span class="rampage-label" id="hudRampageLabel">⚡ RAMPAGE</span>
+          <div class="pip" id="pip0"></div>
+          <div class="pip" id="pip1"></div>
+          <div class="pip" id="pip2"></div>
+          <div class="pip" id="pip3"></div>
+          <div class="pip" id="pip4"></div>
+          <div class="pip" id="pip5"></div>
+        </div>
+      </div>
+
+      <div class="hud-right">
+        <div class="hud-btn-row">
+          <button class="icon-btn" id="btnHudMute" aria-label="Sound">🔊</button>
+          <button class="icon-btn" id="btnHudPause" aria-label="Pause">⏸</button>
+        </div>
+        <div class="pill goal-chip" id="hudBestChip">🏆 BEST: 0m</div>
+        <div class="pill goal-chip" id="hudNextChip">🎯 NEXT: 300m</div>
+      </div>
+    </div>
+
+    <div class="hud-bottom">
+      <button class="action-btn btn-slide" id="btnSlideDash">
+        <div class="dash-cd-fill" id="dashCdFill"></div>
+        <span class="action-title" id="lblSlideBtn">SLIDE / DASH</span>
+        <span class="action-sub" id="lblSlideSub">Shift / C</span>
+      </button>
+
+      <div class="hud-bottom-hint" id="hudBottomHint">
+        WASD / 矢印 / 画面ドラッグで前後左右に自由移動！
+      </div>
+
+      <button class="action-btn btn-jump" id="btnJump">
+        <span class="action-title" id="lblJumpBtn">JUMP ×2</span>
+        <div class="jump-pips">
+          <span class="jump-pip ready" id="jPip1"></span>
+          <span class="jump-pip ready" id="jPip2"></span>
+        </div>
+        <span class="action-sub">Space</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Title Overlay -->
+  <div class="overlay active" id="titleOverlay">
+    <div class="card">
+      <div class="title-badge" id="tBadge">🚨 指名手配・全力徒歩逃走 3D</div>
+      <h1 class="game-title" id="tTitle">にげろ！プリン容疑 3D</h1>
+      <p class="subtitle" id="tSub">パジャマ＆巨大スプーンで街を縦横無尽に駆け抜けろ！</p>
+
+      <div class="diff-switch" role="group" aria-label="Difficulty">
+        <button class="diff-btn active-hard" id="diffHardBtn">🔥 激ムズ / HARD</button>
+        <button class="diff-btn" id="diffExtremeBtn">👹 鬼 / EXTREME</button>
+      </div>
+
+      <div class="controls-box">
+        <div class="ctrl-row">
+          <span class="kbd" id="kMove">WASD / 矢印 / ドラッグ</span>
+          <span id="cMove">前後左右へ自由にダッシュ移動</span>
+        </div>
+        <div class="ctrl-row">
+          <span class="kbd">Space / JUMP</span>
+          <span id="cJump">ジャンプ＆空中2段フリップ（低い柵を跳ぶ）</span>
+        </div>
+        <div class="ctrl-row">
+          <span class="kbd">Shift / C / SLIDE</span>
+          <span id="cSlide">高速スライディング＆回避ダッシュ（頭上ゲートを潜る）</span>
+        </div>
+        <div class="ctrl-row">
+          <span class="kbd">🚔 パトカー</span>
+          <span id="cBait">障害物に誘導すると大クラッシュ（+7m）！</span>
+        </div>
+      </div>
+
+      <button class="btn-primary" id="btnStart">🏃‍♂️ 逃走スタート！</button>
+
+      <div class="btn-row">
+        <button class="btn-secondary btn-mint" id="btnOpenProfile">🪪 容疑者プロフィール</button>
+        <button class="btn-secondary btn-sky" id="btnOpenRank">🏆 ランキング</button>
+      </div>
+
+      <div class="toggles-bar">
+        <button class="chip-toggle" id="btnLang">🌐 日本語 / EN</button>
+        <button class="chip-toggle on" id="btnSound">🔊 SFX: ON</button>
+        <button class="chip-toggle" id="btnMotion">✨ 演出: 標準</button>
+      </div>
+
+      <div class="daily-seed-note" id="dailySeedNote">📅 Daily UTC Course: 2026-12-04</div>
+    </div>
+  </div>
+
+  <!-- Pause Overlay -->
+  <div class="overlay" id="pauseOverlay">
+    <div class="card">
+      <h2 style="margin:0 0 8px;font-size:1.6rem;font-weight:900;" id="pTitle">⏸ 一時停止</h2>
+      <p style="margin:0 0 14px;font-size:0.86rem;font-weight:800;color:#6d5258;" id="pSub">ちょっと一息。プリンはまだ無事です。</p>
+      <button class="btn-primary" id="btnResume">▶ 逃走を再開</button>
+      <div class="btn-row">
+        <button class="btn-secondary btn-mint" id="btnPauseRestart">🔄 最初から</button>
+        <button class="btn-secondary btn-pink" id="btnPauseTitle">🏠 タイトルへ</button>
+      </div>
+      <div class="toggles-bar">
+        <button class="chip-toggle" id="btnPauseLang">🌐 JP / EN</button>
+        <button class="chip-toggle on" id="btnPauseSound">🔊 SFX: ON</button>
+        <button class="chip-toggle" id="btnPauseMotion">✨ 演出: 標準</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Arrest / Game Over Overlay -->
+  <div class="overlay" id="arrestOverlay">
+    <div class="card">
+      <div class="arrest-banner" id="aBanner">🚨 現行犯逮捕！ ARRESTED!</div>
+      <div class="new-record-badge" id="aNewRecord">🎉 NEW PERSONAL BEST!</div>
+      <div class="arrest-dist" id="aDist">0 m</div>
+      <div class="pill charge-pill" id="aCharge" style="max-width:100%;margin:4px auto 8px;">🍮 冷蔵庫無断開封容疑</div>
+
+      <div class="confession-box">
+        <div style="font-size:0.72rem;color:var(--caramel);margin-bottom:3px;" id="aConfessLabel">🗣️ 容疑者の供述</div>
+        <div id="aConfession">「カラメルが呼んでいたんです…」</div>
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat-box">
+          <div class="stat-label" id="stBestLbl">自己ベスト</div>
+          <div class="stat-val" id="stBest">0 m</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label" id="stDodgeLbl">ギリギリ回避</div>
+          <div class="stat-val" id="stDodge">0</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label" id="stPileupLbl">パトカー誘導撃破</div>
+          <div class="stat-val" id="stPileup">0</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label" id="stSpeedLbl">最高速度 / 難度</div>
+          <div class="stat-val" id="stSpeed">0 m/s</div>
+        </div>
+      </div>
+
+      <button class="btn-primary" id="btnRetry">🏃‍♂️ もう一回逃げる！</button>
+      <div class="btn-row">
+        <button class="btn-secondary btn-sky" id="btnArrestRank">🏆 ランキング</button>
+        <button class="btn-secondary" id="btnArrestTitle">🏠 タイトル</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Profile Editor Modal -->
+  <div class="overlay" id="profileOverlay">
+    <div class="card">
+      <h2 style="margin:0 0 10px;font-weight:900;" id="prTitle">🪪 容疑者プロフィール</h2>
+      <div class="profile-preview" id="prPreview">🇯🇵 カラメル怪盗-42</div>
+      <div class="form-grid">
+        <div>
+          <label class="form-label" id="prW1Lbl">通り名 1 (Word 1)</label>
+          <select id="prWord1"></select>
+        </div>
+        <div>
+          <label class="form-label" id="prW2Lbl">通り名 2 (Word 2)</label>
+          <select id="prWord2"></select>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <div>
+            <label class="form-label" id="prNumLbl">番号 (1–99)</label>
+            <input type="number" id="prNum" min="1" max="99" value="42" />
+          </div>
+          <div>
+            <label class="form-label" id="prFlagLbl">国旗 (Flag)</label>
+            <select id="prFlag"></select>
+          </div>
+        </div>
+      </div>
+      <div class="btn-row" style="margin-bottom:8px;">
+        <button class="btn-secondary btn-mint" id="btnPrRandom">🎲 ランダム</button>
+        <button class="btn-secondary btn-sky" id="btnPrSave">💾 保存して閉じる</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Ranking Modal -->
+  <div class="overlay" id="rankOverlay">
+    <div class="card">
+      <h2 style="margin:0 0 6px;font-weight:900;" id="rkTitle">🏆 逃走ランキング</h2>
+      <div class="rank-tabs">
+        <button class="chip-toggle on" id="tabToday">📅 Today (UTC)</button>
+        <button class="chip-toggle" id="tabAllTime">🌍 All-Time</button>
+        <button class="chip-toggle" id="tabDiffFilter">🔥 HARD</button>
+      </div>
+      <div class="rank-list" id="rankList"></div>
+
+      <details class="sync-details">
+        <summary id="rkSyncSum">☁️ Supabase REST 同期設定 (任意)</summary>
+        <div class="form-grid" style="margin-top:8px;">
+          <input type="text" id="sbUrl" placeholder="https://xxxx.supabase.co" />
+          <input type="password" id="sbKey" placeholder="Supabase anon key" />
+          <input type="text" id="sbTable" placeholder="scores (table name)" value="pudding_scores" />
+          <button class="btn-secondary btn-mint" id="btnSbSave">保存 & 同期テスト</button>
+        </div>
+      </details>
+
+      <button class="btn-primary" id="btnCloseRank">閉じる</button>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // =========================================================================
+      // 1. CONSTANTS, BIOMES, I18N & DIFFICULTY PRESETS
+      // =========================================================================
+      const STORAGE_KEYS = {
+        profile: 'pudding3d_profile_v2',
+        scores: 'pudding3d_scores_v2',
+        prefs: 'pudding3d_prefs_v2',
+        supabase: 'pudding3d_supabase_v2'
+      };
+
+      const ROAD_HALF_WIDTH = 6.8;      // Wide 5+ lane open street
+      const PLAYER_MAX_X = 6.2;         // Playable X span [-6.2, 6.2]
+      const PLAYER_MIN_Z = -4.3;        // Surge forward depth limit
+      const PLAYER_MAX_Z = 3.3;         // Pull back depth limit
+      const GRAVITY = -44.0;
+      const FIXED_DT = 1 / 60;
+
+      const DIFFICULTIES = {
+        HARD: {
+          id: 'HARD',
+          labelJa: '🔥 激ムズ',
+          labelEn: '🔥 HARD',
+          baseSpeed: 16.0,
+          maxSpeed: 38.0,
+          speedRampPerSec: 0.28,
+          startGap: 24.0,
+          maxGap: 35.0,
+          pressureStartSec: 20.0,
+          pressureStepSec: 20.0,
+          pressureStepAmt: 0.25,
+          hitPenalty: 14.0,
+          invulnDur: 0.90,
+          spawnBaseDist: 22.0,
+          spawnMinDist: 12.2,
+          interceptorInterval: 9.5,
+          interceptorWarnSec: 0.75,
+          interceptorSpeedBonus: 21.0,
+          interceptorHoming: 3.8
+        },
+        EXTREME: {
+          id: 'EXTREME',
+          labelJa: '👹 鬼',
+          labelEn: '👹 EXTREME',
+          baseSpeed: 20.0,
+          maxSpeed: 46.0,
+          speedRampPerSec: 0.36,
+          startGap: 20.0,
+          maxGap: 32.0,
+          pressureStartSec: 12.0,
+          pressureStepSec: 15.0,
+          pressureStepAmt: 0.35,
+          hitPenalty: 16.0,
+          invulnDur: 0.75,
+          spawnBaseDist: 19.0,
+          spawnMinDist: 10.6,
+          interceptorInterval: 7.2,
+          interceptorWarnSec: 0.60,
+          interceptorSpeedBonus: 25.5,
+          interceptorHoming: 4.9
+        }
+      };
+
+      const BIOMES = [
+        {
+          id: 0,
+          nameJa: '1. 商店街',
+          nameEn: '1. Shopping Street',
+          sky: 0xb7e9ff,
+          fog: 0xd6f3ff,
+          road: 0x6f6875,
+          curb: 0xffd966,
+          accent: 0xff9eb5,
+          propColors: [0xffb3c6, 0x8be0c3, 0xffe082, 0xa8d8ff]
+        },
+        {
+          id: 1,
+          nameJa: '2. 回転寿司の中',
+          nameEn: '2. Conveyor Sushi',
+          sky: 0xffe8c2,
+          fog: 0xfff0d8,
+          road: 0x8e5d3c,
+          curb: 0xf4d35e,
+          accent: 0xff6b6b,
+          propColors: [0xff7f66, 0x77d498, 0xffd166, 0xffffff]
+        },
+        {
+          id: 2,
+          nameJa: '3. 温泉街',
+          nameEn: '3. Hot Spring Town',
+          sky: 0xffc8b8,
+          fog: 0xffe0d8,
+          road: 0x5c5b6e,
+          curb: 0xd98a5f,
+          accent: 0xff5a6e,
+          propColors: [0xa66f4c, 0xff6b6b, 0x83b582, 0xf8e5c8]
+        },
+        {
+          id: 3,
+          nameJa: '4. 雲の上',
+          nameEn: '4. Above the Clouds',
+          sky: 0x8ed4ff,
+          fog: 0xcbeeff,
+          road: 0x99d9ff,
+          curb: 0xffffff,
+          accent: 0xffd966,
+          propColors: [0xffffff, 0xffe699, 0xffb7d5, 0xa8f5de]
+        },
+        {
+          id: 4,
+          nameJa: '5. 夢の中',
+          nameEn: '5. Inside a Dream',
+          sky: 0xd5b4ff,
+          fog: 0xecd9ff,
+          road: 0x7d62a8,
+          curb: 0xff9eb5,
+          accent: 0x8be0c3,
+          propColors: [0xff9eb5, 0x8be0c3, 0xffd966, 0xb8c0ff]
+        }
+      ];
+
+      const CHARGES = [
+        { dist: 0,    ja: '🍮 冷蔵庫無断開封容疑',     en: '🍮 Unauthorized Fridge Entry' },
+        { dist: 250,  ja: '🥄 巨大スプーン深夜携行罪',   en: '🥄 Giant Spoon Possession' },
+        { dist: 500,  ja: '🍮 カラメル独り占め容疑',     en: '🍮 Caramel Hoarding Suspect' },
+        { dist: 900,  ja: '🚨 パジャマ公道爆走罪',       en: '🚨 Pajama Street Speeding' },
+        { dist: 1400, ja: '🍣 回転寿司レーン乱入容疑',   en: '🍣 Sushi Belt Trespassing' },
+        { dist: 2000, ja: '☁️ 領空プリン密輸容疑',       en: '☁️ Sky-High Pudding Smuggling' },
+        { dist: 2800, ja: '👑 国際指名手配・甘党怪盗',   en: '👑 International Sweet Fugitive' },
+        { dist: 3800, ja: '🌌 宇宙プリン危機指定容疑',   en: '🌌 Cosmic Pudding Crisis' }
+      ];
+
+      const CONFESSIONS_JA = [
+        '「冷蔵庫を開けたらプリンと目が合ったんです…！」',
+        '「片方のスリッパを探していたら気づけば3km走ってました。」',
+        '「スプーンが大きいのは、ひと口で幸せになりたかったからです。」',
+        '「お巡りさんが速すぎてパジャマが風でなびきました。」',
+        '「カラメルソースの香りが悪魔的だったんです、本当です！」',
+        '「2段ジャンプできた自分に一番びっくりしています。」',
+        '「まだひと口も食べていないのに逮捕は納得いきません！」'
+      ];
+
+      const CONFESSIONS_EN = [
+        '"I opened the fridge and locked eyes with the pudding!"',
+        '"I was only looking for my other slipper and suddenly ran 3km."',
+        '"The giant spoon was strictly for maximum happiness per scoop."',
+        '"Those officers sprint way too fast for midnight pajama cardio!"',
+        '"The caramel aroma practically forced me to run, Your Honor!"',
+        '"Honestly, I am most shocked that I can double-jump in socks."',
+        '"I haven’t even taken a single bite yet — I demand a recount!"'
+      ];
+
+      const WORD1_LIST = [
+        { ja: 'カラメル', en: 'Caramel' },
+        { ja: '深夜の', en: 'Midnight' },
+        { ja: 'パジャマ', en: 'Pajama' },
+        { ja: '爆速', en: 'Turbo' },
+        { ja: 'ぷるぷる', en: 'Wobbly' },
+        { ja: '伝説の', en: 'Mythic' },
+        { ja: '片足靴下', en: 'OneSock' },
+        { ja: '巨大スプーン', en: 'MegaSpoon' }
+      ];
+
+      const WORD2_LIST = [
+        { ja: '怪盗', en: 'Phantom' },
+        { ja: '容疑者', en: 'Suspect' },
+        { ja: 'スプリンター', en: 'Sprinter' },
+        { ja: 'プリン星人', en: 'PuddingCat' },
+        { ja: '逃亡犯', en: 'Fugitive' },
+        { ja: '甘党', en: 'SweetTooth' },
+        { ja: '忍者', en: 'Ninja' },
+        { ja: '寝癖王', en: 'Bedhead' }
+      ];
+
+      const FLAGS = ['🇯🇵', '🇺🇸', '🇬🇧', '🇰🇷', '🇹🇼', '🇫🇷', '🇩🇪', '🇨🇦', '🇦🇺', '🇧🇷', '🍮'];
+
+      const I18N = {
+        ja: {
+          badge: '🚨 指名手配・全力徒歩逃走 3D',
+          title: 'にげろ！プリン容疑 3D',
+          sub: 'パジャマ＆巨大スプーンで街を縦横無尽に駆け抜けろ！',
+          kMove: 'WASD / 矢印 / ドラッグ',
+          cMove: '前後左右へ自由にダッシュ移動',
+          cJump: 'ジャンプ＆空中2段フリップ（低い柵を跳ぶ）',
+          cSlide: '高速スライディング＆回避ダッシュ（頭上ゲートを潜る）',
+          cBait: '障害物に誘導すると大クラッシュ（+7m）！',
+          start: '🏃‍♂️ 逃走スタート！',
+          profileBtn: '🪪 容疑者プロフィール',
+          rankBtn: '🏆 ランキング',
+          policeLbl: '🚨 警察との距離',
+          slideBtn: 'SLIDE / DASH',
+          jumpBtn: 'JUMP ×2',
+          hint: 'WASD / 矢印 / 画面ドラッグで前後左右に自由移動！',
+          pauseTitle: '⏸ 一時停止',
+          pauseSub: 'ちょっと一息。プリンはまだ無事です。',
+          resume: '▶ 逃走を再開',
+          restart: '🔄 最初から',
+          backTitle: '🏠 タイトルへ',
+          arrestBanner: '🚨 現行犯逮捕！ ARRESTED!',
+          confessLbl: '🗣️ 容疑者の供述',
+          stBest: '自己ベスト',
+          stDodge: 'ギリギリ回避',
+          stPileup: 'パトカー誘導撃破',
+          stSpeed: '最高速度 / 難度',
+          retry: '🏃‍♂️ もう一回逃げる！',
+          prTitle: '🪪 容疑者プロフィール',
+          rkTitle: '🏆 逃走ランキング',
+          close: '閉じる',
+          motionStd: '✨ 演出: 標準',
+          motionRed: '✨ 演出: 軽減',
+          sfxOn: '🔊 SFX: ON',
+          sfxOff: '🔇 SFX: OFF',
+          popDodge: 'ギリギリ回避! +1m',
+          popPileup: '大クラッシュ! +7m',
+          popRampage: '🌈 RAMPAGE 無敵突進!!',
+          popSmash: '粉砕! +1.5m',
+          popHit: '痛っ!! -',
+          popFlip: '2段フリップ!',
+          popBiome: 'エリア突入: ',
+          lapSuffix: '周目',
+          nextRank: '🎯 次順位',
+          rank1st: '👑 現在1位!'
+        },
+        en: {
+          badge: '🚨 WANTED • ON-FOOT 3D CHASE',
+          title: 'Run! Pudding Suspect 3D',
+          sub: 'Sprint freely on foot in pajamas clutching your giant spoon & pudding!',
+          kMove: 'WASD / Arrows / Drag',
+          cMove: 'Full 2D steering: Left/Right & Surge/Brake',
+          cJump: 'Jump & Midair Double-Flip over low hurdles',
+          cSlide: 'Crouch-Slide & Dash burst under overhead gates',
+          cBait: 'Bait charging patrol cars into obstacles for +7m!',
+          start: '🏃‍♂️ START ESCAPE!',
+          profileBtn: '🪪 Suspect Profile',
+          rankBtn: '🏆 Leaderboard',
+          policeLbl: '🚨 Police Gap',
+          slideBtn: 'SLIDE / DASH',
+          jumpBtn: 'JUMP ×2',
+          hint: 'Drag anywhere or use WASD/Arrows to steer freely in X & Z!',
+          pauseTitle: '⏸ PAUSED',
+          pauseSub: 'Catch your breath — the pudding is still wobbling.',
+          resume: '▶ Resume Chase',
+          restart: '🔄 Restart',
+          backTitle: '🏠 Title',
+          arrestBanner: '🚨 ARRESTED ON SIGHT!',
+          confessLbl: '🗣️ Suspect Confession',
+          stBest: 'Personal Best',
+          stDodge: 'Close Dodges',
+          stPileup: 'Pileup Crashes',
+          stSpeed: 'Top Speed / Mode',
+          retry: '🏃‍♂️ RUN AGAIN!',
+          prTitle: '🪪 Suspect Profile',
+          rkTitle: '🏆 Escape Leaderboard',
+          close: 'Close',
+          motionStd: '✨ Motion: Full',
+          motionRed: '✨ Motion: Reduced',
+          sfxOn: '🔊 SFX: ON',
+          sfxOff: '🔇 SFX: OFF',
+          popDodge: 'CLOSE DODGE! +1m',
+          popPileup: 'PILEUP CRASH! +7m',
+          popRampage: '🌈 RAMPAGE OVERDRIVE!!',
+          popSmash: 'SMASH! +1.5m',
+          popHit: 'BONK!! -',
+          popFlip: 'DOUBLE FLIP!',
+          popBiome: 'ENTERING: ',
+          lapSuffix: 'Lap ',
+          nextRank: '🎯 NEXT',
+          rank1st: '👑 #1 LEADER!'
+        }
+      };
+
+      // =========================================================================
+      // 2. DETERMINISTIC PRNG (mulberry32) & UTC DATE UTILITIES
+      // =========================================================================
+      function getUtcDateString() {
+        const now = new Date();
+        const y = now.getUTCFullYear();
+        const m = String(now.getUTCMonth() + 1).padStart(2, '0');
+        const d = String(now.getUTCDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+      }
+
+      function hashString(str) {
+        let h = 2166136261 >>> 0;
+        for (let i = 0; i < str.length; i++) {
+          h ^= str.charCodeAt(i);
+          h = Math.imul(h, 16777619);
+        }
+        return h >>> 0;
+      }
+
+      function mulberry32(seed) {
+        let a = seed >>> 0;
+        return function () {
+          a |= 0;
+          a = (a + 0x6D2B79F5) | 0;
+          let t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      // =========================================================================
+      // 3. WEB AUDIO API PROCEDURAL SFX ENGINE
+      // =========================================================================
+      class SoundEngine {
+        constructor() {
+          this.ctx = null;
+          this.muted = false;
+        }
+        unlock() {
+          if (!this.ctx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (AC) this.ctx = new AC();
+          }
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+        }
+        tone(freqStart, freqEnd, dur, type = 'sine', vol = 0.14, delay = 0) {
+          if (this.muted || !this.ctx) return;
+          try {
+            const now = this.ctx.currentTime + delay;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freqStart, now);
+            osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + dur);
+            gain.gain.setValueAtTime(0.0001, now);
+            gain.gain.linearRampToValueAtTime(vol, now + 0.012);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + dur + 0.02);
+          } catch (_) {}
+        }
+        noise(dur, vol = 0.12, cutoff = 900) {
+          if (this.muted || !this.ctx) return;
+          try {
+            const now = this.ctx.currentTime;
+            const len = Math.floor(this.ctx.sampleRate * dur);
+            const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+            const data = buf.getChannelData(0);
+            for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+            const src = this.ctx.createBufferSource();
+            src.buffer = buf;
+            const filter = this.ctx.createBiquadFilter();
+            filter.type = 'lowpass';
+            filter.frequency.setValueAtTime(cutoff, now);
+            const gain = this.ctx.createGain();
+            gain.gain.setValueAtTime(vol, now);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+            src.connect(filter);
+            filter.connect(gain);
+            gain.connect(this.ctx.destination);
+            src.start(now);
+          } catch (_) {}
+        }
+        footstep(alt) {
+          this.tone(alt ? 150 : 185, 70, 0.045, 'triangle', 0.045);
+        }
+        jump() {
+          this.tone(260, 580, 0.14, 'triangle', 0.16);
+        }
+        doubleJump() {
+          this.tone(420, 960, 0.18, 'sine', 0.17);
+          this.tone(620, 1240, 0.14, 'triangle', 0.1, 0.04);
+        }
+        slide(withDash) {
+          this.noise(0.18, 0.11, 1400);
+          if (withDash) {
+            this.tone(320, 740, 0.15, 'sawtooth', 0.09);
+          }
+        }
+        closeDodge(pipCount) {
+          const base = 520 + pipCount * 70;
+          this.tone(base, base * 1.32, 0.11, 'sine', 0.15);
+          this.tone(base * 1.25, base * 1.5, 0.12, 'triangle', 0.1, 0.05);
+        }
+        rampage() {
+          const notes = [523, 659, 784, 1046, 1318];
+          notes.forEach((n, i) => this.tone(n, n * 1.03, 0.16, 'triangle', 0.15, i * 0.055));
+        }
+        smash() {
+          this.noise(0.15, 0.16, 1200);
+          this.tone(240, 660, 0.12, 'square', 0.1);
+        }
+        siren() {
+          this.tone(720, 980, 0.18, 'sawtooth', 0.09, 0);
+          this.tone(980, 720, 0.18, 'sawtooth', 0.09, 0.18);
+          this.tone(720, 980, 0.18, 'sawtooth', 0.09, 0.36);
+        }
+        pileup() {
+          this.noise(0.36, 0.24, 650);
+          this.tone(180, 42, 0.32, 'sawtooth', 0.18);
+          this.tone(540, 920, 0.18, 'triangle', 0.14, 0.1);
+        }
+        hit() {
+          this.tone(190, 62, 0.22, 'sawtooth', 0.2);
+          this.noise(0.14, 0.16, 700);
+        }
+        arrest() {
+          this.tone(1680, 1740, 0.16, 'sine', 0.15, 0);
+          this.tone(1740, 1620, 0.34, 'sine', 0.15, 0.2);
+          this.tone(360, 140, 0.35, 'triangle', 0.13, 0.3);
+        }
+      }
+
+      const sfx = new SoundEngine();
+
+      // =========================================================================
+      // 4. PREFERENCES, PROFILE & LEADERBOARD STORAGE
+      // =========================================================================
+      let prefs = { lang: 'ja', muted: false, reducedMotion: false, difficulty: 'HARD' };
+      let profile = { w1: 0, w2: 0, num: 42, flag: '🇯🇵' };
+      let scoresDB = [];
+      let sbConfig = { url: '', key: '', table: 'pudding_scores' };
+
+      function loadStorage() {
+        try {
+          const p = JSON.parse(localStorage.getItem(STORAGE_KEYS.prefs));
+          if (p) prefs = Object.assign(prefs, p);
+          const pr = JSON.parse(localStorage.getItem(STORAGE_KEYS.profile));
+          if (pr) profile = Object.assign(profile, pr);
+          const sc = JSON.parse(localStorage.getItem(STORAGE_KEYS.scores));
+          if (Array.isArray(sc)) scoresDB = sc;
+          const sb = JSON.parse(localStorage.getItem(STORAGE_KEYS.supabase));
+          if (sb) sbConfig = Object.assign(sbConfig, sb);
+        } catch (_) {}
+        sfx.muted = !!prefs.muted;
+      }
+
+      function saveStorage() {
+        try {
+          localStorage.setItem(STORAGE_KEYS.prefs, JSON.stringify(prefs));
+          localStorage.setItem(STORAGE_KEYS.profile, JSON.stringify(profile));
+          localStorage.setItem(STORAGE_KEYS.scores, JSON.stringify(scoresDB.slice(0, 120)));
+          localStorage.setItem(STORAGE_KEYS.supabase, JSON.stringify(sbConfig));
+        } catch (_) {}
+      }
+
+      function getProfileDisplayName(lang = prefs.lang) {
+        const w1 = WORD1_LIST[profile.w1] || WORD1_LIST[0];
+        const w2 = WORD2_LIST[profile.w2] || WORD2_LIST[0];
+        return `${profile.flag} ${lang === 'ja' ? w1.ja + w2.ja : w1.en + w2.en}-${profile.num}`;
+      }
+
+      // Seeded daily AI rivals so leaderboard & Next Rank chip are lively immediately
+      function getDailyRivals(diffId) {
+        const dateStr = getUtcDateString();
+        const rng = mulberry32(hashString(`rivals_${dateStr}_${diffId}`));
+        const scale = diffId === 'EXTREME' ? 0.86 : 1.0;
+        const baseDists = [220, 410, 680, 990, 1380, 1850, 2450];
+        return baseDists.map((d, idx) => {
+          const w1 = Math.floor(rng() * WORD1_LIST.length);
+          const w2 = Math.floor(rng() * WORD2_LIST.length);
+          const num = 1 + Math.floor(rng() * 99);
+          const flag = FLAGS[Math.floor(rng() * FLAGS.length)];
+          const dist = Math.round((d + rng() * 140) * scale);
+          return {
+            nameJa: `${flag} ${WORD1_LIST[w1].ja}${WORD2_LIST[w2].ja}-${num}`,
+            nameEn: `${flag} ${WORD1_LIST[w1].en}${WORD2_LIST[w2].en}-${num}`,
+            dist,
+            diff: diffId,
+            date: dateStr,
+            isMe: false,
+            isRival: true
+          };
+        });
+      }
+
+      function getPersonalBest(diffId) {
+        let best = 0;
+        for (const s of scoresDB) {
+          if (s.diff === diffId && s.dist > best) best = s.dist;
+        }
+        return best;
+      }
+
+      function getCombinedLeaderboard(scope, diffId) {
+        const today = getUtcDateString();
+        const list = [];
+        for (const s of scoresDB) {
+          if (s.diff !== diffId) continue;
+          if (scope === 'today' && s.date !== today) continue;
+          list.push(s);
+        }
+        const rivals = getDailyRivals(diffId);
+        for (const r of rivals) list.push(r);
+        list.sort((a, b) => b.dist - a.dist);
+        return list.slice(0, 25);
+      }
+
+      async function pushScoreToSupabase(entry) {
+        if (!sbConfig.url || !sbConfig.key || !sbConfig.table) return;
+        try {
+          const endpoint = `${sbConfig.url.replace(/\/$/, '')}/rest/v1/${encodeURIComponent(sbConfig.table)}`;
+          await fetch(endpoint, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              apikey: sbConfig.key,
+              Authorization: `Bearer ${sbConfig.key}`,
+              Prefer: 'return=minimal'
+            },
+            body: JSON.stringify({
+              player_name: entry.nameJa,
+              distance: entry.dist,
+              difficulty: entry.diff,
+              utc_date: entry.date
+            })
+          });
+        } catch (_) {}
+      }
+
+      // =========================================================================
+      // 5. PROCEDURAL TEXTURE GENERATORS (Polka-dot pajamas, Panic Face, Stripes)
+      // =========================================================================
+      function makePajamaTexture() {
+        const c = document.createElement('canvas');
+        c.width = 128;
+        c.height = 128;
+        const g = c.getContext('2d');
+        g.fillStyle = '#a8e4ff';
+        g.fillRect(0, 0, 128, 128);
+        const colors = ['#ffffff', '#ffd966', '#ff9eb5'];
+        for (let y = 12; y < 128; y += 26) {
+          for (let x = 12; x < 128; x += 26) {
+            g.fillStyle = colors[(x + y) % colors.length];
+            g.beginPath();
+            g.arc(x + ((y / 26) % 2 ? 12 : 0), y, 6.2, 0, Math.PI * 2);
+            g.fill();
+          }
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+        return tex;
+      }
+
+      function makeFugitiveFaceTexture() {
+        const c = document.createElement('canvas');
+        c.width = 256;
+        c.height = 256;
+        const g = c.getContext('2d');
+        // Skin tone
+        g.fillStyle = '#ffe0c2';
+        g.fillRect(0, 0, 256, 256);
+
+        // Rosy panicked cheeks
+        g.fillStyle = 'rgba(255, 130, 155, 0.55)';
+        g.beginPath(); g.ellipse(66, 154, 24, 14, 0, 0, Math.PI * 2); g.fill();
+        g.beginPath(); g.ellipse(190, 154, 24, 14, 0, 0, Math.PI * 2); g.fill();
+
+        // Wide panicked white eyes
+        g.fillStyle = '#ffffff';
+        g.strokeStyle = '#402e32';
+        g.lineWidth = 6;
+        g.beginPath(); g.ellipse(84, 118, 25, 29, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+        g.beginPath(); g.ellipse(172, 118, 25, 29, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+
+        // Tiny panicked pupils
+        g.fillStyle = '#402e32';
+        g.beginPath(); g.arc(88, 120, 7.5, 0, Math.PI * 2); g.fill();
+        g.beginPath(); g.arc(168, 120, 7.5, 0, Math.PI * 2); g.fill();
+        // Eye highlights
+        g.fillStyle = '#ffffff';
+        g.beginPath(); g.arc(84, 114, 3, 0, Math.PI * 2); g.fill();
+        g.beginPath(); g.arc(164, 114, 3, 0, Math.PI * 2); g.fill();
+
+        // Worried angled eyebrows
+        g.strokeStyle = '#402e32';
+        g.lineWidth = 7;
+        g.lineCap = 'round';
+        g.beginPath(); g.moveTo(58, 86); g.lineTo(104, 74); g.stroke();
+        g.beginPath(); g.moveTo(198, 86); g.lineTo(152, 74); g.stroke();
+
+        // Open panicked mouth ("AAA!")
+        g.fillStyle = '#ff6b81';
+        g.beginPath(); g.ellipse(128, 178, 22, 24, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+        g.fillStyle = '#ffffff';
+        g.fillRect(113, 158, 30, 9);
+
+        return new THREE.CanvasTexture(c);
+      }
+
+      function makeOfficerFaceTexture(variant = 0) {
+        const c = document.createElement('canvas');
+        c.width = 128;
+        c.height = 128;
+        const g = c.getContext('2d');
+        g.fillStyle = '#ffd9b3';
+        g.fillRect(0, 0, 128, 128);
+        // Determined eyes / shades
+        g.fillStyle = '#24222a';
+        if (variant === 1) {
+          // Cool sunglasses
+          g.fillRect(18, 46, 38, 22);
+          g.fillRect(72, 46, 38, 22);
+          g.fillRect(54, 52, 20, 6);
+        } else {
+          g.beginPath(); g.arc(40, 58, 7, 0, Math.PI * 2); g.fill();
+          g.beginPath(); g.arc(88, 58, 7, 0, Math.PI * 2); g.fill();
+          g.strokeStyle = '#24222a';
+          g.lineWidth = 5;
+          g.beginPath(); g.moveTo(26, 42); g.lineTo(52, 50); g.stroke();
+          g.beginPath(); g.moveTo(102, 42); g.lineTo(76, 50); g.stroke();
+        }
+        // Mustache or shouting mouth
+        if (variant === 2) {
+          g.fillStyle = '#402e32';
+          g.beginPath(); g.ellipse(64, 82, 22, 8, 0, 0, Math.PI * 2); g.fill();
+        } else {
+          g.fillStyle = '#d94b5e';
+          g.beginPath(); g.ellipse(64, 88, 14, 10, 0, 0, Math.PI * 2); g.fill();
+        }
+        return new THREE.CanvasTexture(c);
+      }
+
+      function makeStripeTexture(c1 = '#ffd966', c2 = '#402e32') {
+        const c = document.createElement('canvas');
+        c.width = 128;
+        c.height = 128;
+        const g = c.getContext('2d');
+        g.fillStyle = c1;
+        g.fillRect(0, 0, 128, 128);
+        g.fillStyle = c2;
+        for (let i = -128; i < 256; i += 32) {
+          g.beginPath();
+          g.moveTo(i, 0);
+          g.lineTo(i + 16, 0);
+          g.lineTo(i + 16 + 128, 128);
+          g.lineTo(i + 128, 128);
+          g.closePath();
+          g.fill();
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+        return tex;
+      }
+
+      function makeSockTexture() {
+        const c = document.createElement('canvas');
+        c.width = 64;
+        c.height = 64;
+        const g = c.getContext('2d');
+        g.fillStyle = '#fff9f0';
+        g.fillRect(0, 0, 64, 64);
+        g.fillStyle = '#ff7b9c';
+        g.fillRect(0, 10, 64, 10);
+        g.fillRect(0, 34, 64, 10);
+        return new THREE.CanvasTexture(c);
+      }
+
+      // =========================================================================
+      // 6. THREE.JS SCENE SETUP & ARTICULATED 3D CHARACTERS
+      // =========================================================================
+      const canvas = document.getElementById('gameCanvas');
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.shadowMap.enabled = false; // Use crisp blob shadows for ultra-clear depth judgment + 60fps
+      renderer.outputEncoding = THREE.sRGBEncoding;
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(BIOMES[0].sky);
+      scene.fog = new THREE.Fog(BIOMES[0].fog, 32, 125);
+
+      const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.2, 160);
+      camera.position.set(0, 6.2, 10.5);
+
+      // Lighting
+      const hemiLight = new THREE.HemisphereLight(0xffffff, 0xffe4c4, 0.92);
+      scene.add(hemiLight);
+
+      const dirLight = new THREE.DirectionalLight(0xfff6e5, 0.85);
+      dirLight.position.set(16, 28, 14);
+      scene.add(dirLight);
+
+      // Shared Textures & Materials
+      const TEX = {
+        pajama: makePajamaTexture(),
+        face: makeFugitiveFaceTexture(),
+        hazardYellow: makeStripeTexture('#ffd966', '#402e32'),
+        hazardRed: makeStripeTexture('#ff6b81', '#fff9f0'),
+        awning: makeStripeTexture('#ff9eb5', '#fff9f0'),
+        sock: makeSockTexture(),
+        officerFaces: [makeOfficerFaceTexture(0), makeOfficerFaceTexture(1), makeOfficerFaceTexture(2)]
+      };
+
+      // Helper for grounded dark blob shadow
+      const shadowGeo = new THREE.CircleGeometry(1, 18);
+      const shadowMatBase = new THREE.MeshBasicMaterial({
+        color: 0x2a1d22,
+        transparent: true,
+        opacity: 0.34,
+        depthWrite: false
+      });
+
+      function createBlobShadow(rx = 0.7, rz = 0.7, opacity = 0.36) {
+        const m = new THREE.Mesh(shadowGeo, shadowMatBase.clone());
+        m.material.opacity = opacity;
+        m.rotation.x = -Math.PI / 2;
+        m.scale.set(rx, rz, 1);
+        m.position.y = 0.03;
+        return m;
+      }
+
+      // -----------------------------------------------------------------------
+      // BUILD ARTICULATED 3D HUMAN FUGITIVE (Pajamas, Giant Spoon, Pudding Cup)
+      // -----------------------------------------------------------------------
+      function buildHumanFugitive() {
+        const root = new THREE.Group();
+        const bodyPivot = new THREE.Group(); // Used for jump tuck, double-jump 360 flip, slide crouch
+        root.add(bodyPivot);
+
+        const pajamaMat = new THREE.MeshLambertMaterial({ map: TEX.pajama });
+        const skinMat = new THREE.MeshLambertMaterial({ color: 0xffe0c2 });
+        const hairMat = new THREE.MeshLambertMaterial({ color: 0x452c26 });
+        const slipperMat = new THREE.MeshLambertMaterial({ color: 0xff85a2 });
+        const sockMat = new THREE.MeshLambertMaterial({ map: TEX.sock });
+        const collarMat = new THREE.MeshLambertMaterial({ color: 0xfff9f0 });
+        const silverMat = new THREE.MeshStandardMaterial({ color: 0xeaf2f8, metalness: 0.72, roughness: 0.22 });
+
+        // Torso (polka-dot pajama shirt)
+        const torso = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.78, 0.42), pajamaMat);
+        torso.position.y = 1.12;
+        bodyPivot.add(torso);
+
+        // Pajama collar & buttons
+        const collar = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.12, 0.44), collarMat);
+        collar.position.set(0, 1.49, 0.01);
+        bodyPivot.add(collar);
+        for (let i = 0; i < 3; i++) {
+          const btn = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 8), collarMat);
+          btn.position.set(0, 1.35 - i * 0.16, 0.22);
+          bodyPivot.add(btn);
+        }
+
+        // Head Group
+        const headGroup = new THREE.Group();
+        headGroup.position.set(0, 1.56, 0);
+        bodyPivot.add(headGroup);
+
+        const headSphere = new THREE.Mesh(new THREE.SphereGeometry(0.35, 16, 14), skinMat);
+        headSphere.position.y = 0.26;
+        headGroup.add(headSphere);
+
+        // Expressive Face Plane wrapped cleanly on front & slightly visible from camera angle
+        const facePlate = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.50, 0.50),
+          new THREE.MeshBasicMaterial({ map: TEX.face, transparent: false })
+        );
+        facePlate.position.set(0, 0.25, -0.33); // Facing forward (-Z)
+        facePlate.rotation.y = Math.PI;
+        headGroup.add(facePlate);
+
+        // Also a tiny side-glance cheek/eye accent visible when camera orbits on Title!
+        const earL = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), skinMat);
+        earL.position.set(-0.34, 0.24, 0);
+        headGroup.add(earL);
+        const earR = earL.clone();
+        earR.position.x = 0.34;
+        headGroup.add(earR);
+
+        // Messy spiky bedhead hair (cap + spiky tufts)
+        const hairCap = new THREE.Mesh(
+          new THREE.SphereGeometry(0.37, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.62),
+          hairMat
+        );
+        hairCap.position.set(0, 0.30, 0.04);
+        hairCap.rotation.x = 0.25;
+        headGroup.add(hairCap);
+
+        const spikeSpecs = [
+          [0, 0.68, 0.05, 0.12, 0.34, -0.1, 0, 0.1],
+          [-0.22, 0.60, 0.12, 0.10, 0.30, 0.2, 0, 0.55],
+          [0.24, 0.61, 0.10, 0.11, 0.32, 0.15, 0, -0.58],
+          [0.08, 0.56, 0.28, 0.10, 0.28, 0.68, 0, -0.18],
+          [-0.14, 0.52, 0.26, 0.09, 0.26, 0.72, 0, 0.28],
+          [0.0, 0.64, -0.15, 0.09, 0.25, -0.55, 0, 0.05]
+        ];
+        for (const s of spikeSpecs) {
+          const spike = new THREE.Mesh(new THREE.ConeGeometry(s[3], s[4], 6), hairMat);
+          spike.position.set(s[0], s[1], s[2]);
+          spike.rotation.set(s[5], s[6], s[7]);
+          headGroup.add(spike);
+        }
+
+        // Flying sweat drops around head
+        const sweatDrops = [];
+        const sweatMat = new THREE.MeshBasicMaterial({ color: 0x7be8ff, transparent: true, opacity: 0.9 });
+        for (let i = 0; i < 3; i++) {
+          const drop = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.16, 6), sweatMat);
+          drop.rotation.x = Math.PI / 2;
+          headGroup.add(drop);
+          sweatDrops.push({ mesh: drop, phase: i * 2.1, side: i === 1 ? -1 : 1 });
+        }
+
+        // Left Arm + Wobbling Caramel Pudding Cup
+        const leftArmPivot = new THREE.Group();
+        leftArmPivot.position.set(-0.44, 1.42, 0);
+        bodyPivot.add(leftArmPivot);
+
+        const lUpper = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.54, 0.20), pajamaMat);
+        lUpper.position.y = -0.22;
+        leftArmPivot.add(lUpper);
+        const lHand = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 10), skinMat);
+        lHand.position.set(0, -0.50, -0.05);
+        leftArmPivot.add(lHand);
+
+        // Pudding Cup in left hand (with wobble pivot)
+        const puddingPivot = new THREE.Group();
+        puddingPivot.position.set(0, -0.48, -0.22);
+        leftArmPivot.add(puddingPivot);
+
+        const cupTray = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.24, 0.20, 0.05, 14),
+          new THREE.MeshLambertMaterial({ color: 0xfff9f0 })
+        );
+        puddingPivot.add(cupTray);
+
+        const puddingBody = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.14, 0.20, 0.24, 14),
+          new THREE.MeshLambertMaterial({ color: 0xffd966 })
+        );
+        puddingBody.position.y = 0.14;
+        puddingPivot.add(puddingBody);
+
+        const caramelCap = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.145, 0.155, 0.075, 14),
+          new THREE.MeshStandardMaterial({ color: 0x8f3d16, roughness: 0.22, metalness: 0.1 })
+        );
+        caramelCap.position.y = 0.265;
+        puddingPivot.add(caramelCap);
+
+        // Right Arm + Giant Shiny Silver Spoon
+        const rightArmPivot = new THREE.Group();
+        rightArmPivot.position.set(0.44, 1.42, 0);
+        bodyPivot.add(rightArmPivot);
+
+        const rUpper = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.54, 0.20), pajamaMat);
+        rUpper.position.y = -0.22;
+        rightArmPivot.add(rUpper);
+        const rHand = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 10), skinMat);
+        rHand.position.set(0, -0.50, -0.05);
+        rightArmPivot.add(rHand);
+
+        // Giant Shiny Silver Spoon!
+        const spoonGroup = new THREE.Group();
+        spoonGroup.position.set(0.05, -0.50, -0.14);
+        spoonGroup.rotation.set(-0.55, 0.12, -0.22);
+        rightArmPivot.add(spoonGroup);
+
+        const spoonHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.048, 1.15, 10), silverMat);
+        spoonHandle.position.y = 0.25;
+        spoonGroup.add(spoonHandle);
+
+        const spoonBowl = new THREE.Mesh(new THREE.SphereGeometry(0.22, 14, 10), silverMat);
+        spoonBowl.scale.set(0.85, 1.25, 0.36);
+        spoonBowl.position.set(0, 0.92, -0.04);
+        spoonGroup.add(spoonBowl);
+
+        // Left Leg (pajama pant + PINK SLIPPER)
+        const leftLegPivot = new THREE.Group();
+        leftLegPivot.position.set(-0.18, 0.76, 0);
+        bodyPivot.add(leftLegPivot);
+
+        const lPant = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.62, 0.24), pajamaMat);
+        lPant.position.y = -0.31;
+        leftLegPivot.add(lPant);
+
+        const slipper = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.15, 0.44), slipperMat);
+        slipper.position.set(0, -0.66, -0.08);
+        leftLegPivot.add(slipper);
+        const slipperFluff = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.08, 0.16), collarMat);
+        slipperFluff.position.set(0, -0.58, -0.02);
+        leftLegPivot.add(slipperFluff);
+
+        // Right Leg (pajama pant + COZY STRIPED SOCK)
+        const rightLegPivot = new THREE.Group();
+        rightLegPivot.position.set(0.18, 0.76, 0);
+        bodyPivot.add(rightLegPivot);
+
+        const rPant = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.56, 0.24), pajamaMat);
+        rPant.position.y = -0.28;
+        rightLegPivot.add(rPant);
+
+        const sock = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.16, 0.38), sockMat);
+        sock.position.set(0, -0.64, -0.06);
+        rightLegPivot.add(sock);
+
+        // Rainbow Aura Ring (visible during Rampage / Dash)
+        const auraRing = new THREE.Mesh(
+          new THREE.TorusGeometry(0.95, 0.09, 10, 26),
+          new THREE.MeshBasicMaterial({ color: 0xffd966, transparent: true, opacity: 0 })
+        );
+        auraRing.rotation.x = Math.PI / 2;
+        auraRing.position.y = 0.9;
+        root.add(auraRing);
+
+        // Grounded Blob Shadow (added directly to scene so it stays glued to road Y=0.03)
+        const shadow = createBlobShadow(0.76, 0.76, 0.42);
+        scene.add(shadow);
+
+        scene.add(root);
+        return {
+          root,
+          bodyPivot,
+          torso,
+          headGroup,
+          leftArmPivot,
+          rightArmPivot,
+          leftLegPivot,
+          rightLegPivot,
+          puddingPivot,
+          sweatDrops,
+          auraRing,
+          shadow
+        };
+      }
+
+      // -----------------------------------------------------------------------
+      // BUILD 3 ARTICULATED 3D HUMAN POLICE OFFICERS ON FOOT
+      // -----------------------------------------------------------------------
+      function buildPoliceOfficer(idx) {
+        const root = new THREE.Group();
+        const uniformMat = new THREE.MeshLambertMaterial({ color: 0x243b6b });
+        const darkNavyMat = new THREE.MeshLambertMaterial({ color: 0x162447 });
+        const skinMat = new THREE.MeshLambertMaterial({ color: 0xffd9b3 });
+        const goldMat = new THREE.MeshStandardMaterial({ color: 0xffd966, metalness: 0.6, roughness: 0.3 });
+
+        const torso = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.80, 0.44), uniformMat);
+        torso.position.y = 1.12;
+        root.add(torso);
+
+        // Belt & Gold Badge
+        const belt = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.12, 0.46), darkNavyMat);
+        belt.position.y = 0.80;
+        root.add(belt);
+        const badge = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.04, 6), goldMat);
+        badge.rotation.x = Math.PI / 2;
+        badge.position.set(0.18, 1.26, -0.23);
+        root.add(badge);
+
+        // Head + Peaked Police Cap + Spinning Miniature Red Siren
+        const headGroup = new THREE.Group();
+        headGroup.position.set(0, 1.56, 0);
+        root.add(headGroup);
+
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 10), skinMat);
+        head.position.y = 0.24;
+        headGroup.add(head);
+
+        const face = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.44, 0.44),
+          new THREE.MeshBasicMaterial({ map: TEX.officerFaces[idx % 3] })
+        );
+        face.position.set(0, 0.24, -0.30);
+        face.rotation.y = Math.PI;
+        headGroup.add(face);
+
+        const capCrown = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.30, 0.22, 12), darkNavyMat);
+        capCrown.position.set(0, 0.54, 0);
+        headGroup.add(capCrown);
+
+        const capVisor = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.06, 0.28), new THREE.MeshLambertMaterial({ color: 0x111118 }));
+        capVisor.position.set(0, 0.44, -0.26);
+        headGroup.add(capVisor);
+
+        // Spinning Miniature Red Siren on top of Cap!
+        const sirenPivot = new THREE.Group();
+        sirenPivot.position.set(0, 0.72, 0);
+        headGroup.add(sirenPivot);
+
+        const sirenMat = new THREE.MeshBasicMaterial({ color: 0xff2a4b });
+        const sirenDome = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.18, 10), sirenMat);
+        sirenPivot.add(sirenDome);
+
+        const sirenBeam = new THREE.Mesh(
+          new THREE.ConeGeometry(0.22, 0.65, 8),
+          new THREE.MeshBasicMaterial({ color: 0xff4d6d, transparent: true, opacity: 0.45 })
+        );
+        sirenBeam.rotation.z = Math.PI / 2;
+        sirenBeam.position.x = 0.35;
+        sirenPivot.add(sirenBeam);
+
+        // Arms + Waving Baton
+        const leftArm = new THREE.Group();
+        leftArm.position.set(-0.46, 1.42, 0);
+        const lA = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.56, 0.20), uniformMat);
+        lA.position.y = -0.24;
+        leftArm.add(lA);
+        root.add(leftArm);
+
+        const rightArm = new THREE.Group();
+        rightArm.position.set(0.46, 1.42, 0);
+        const rA = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.56, 0.20), uniformMat);
+        rA.position.y = -0.24;
+        rightArm.add(rA);
+        const baton = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.04, 0.04, 0.72, 8),
+          new THREE.MeshLambertMaterial({ color: 0x22222c })
+        );
+        baton.position.set(0, -0.52, -0.26);
+        baton.rotation.x = -1.1;
+        rightArm.add(baton);
+        root.add(rightArm);
+
+        // Legs
+        const leftLeg = new THREE.Group();
+        leftLeg.position.set(-0.18, 0.76, 0);
+        const lL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.74, 0.24), darkNavyMat);
+        lL.position.y = -0.37;
+        leftLeg.add(lL);
+        root.add(leftLeg);
+
+        const rightLeg = new THREE.Group();
+        rightLeg.position.set(0.18, 0.76, 0);
+        const rL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.74, 0.24), darkNavyMat);
+        rL.position.y = -0.37;
+        rightLeg.add(rL);
+        root.add(rightLeg);
+
+        const shadow = createBlobShadow(0.72, 0.72, 0.36);
+        root.add(shadow);
+
+        scene.add(root);
+        return {
+          root,
+          headGroup,
+          sirenPivot,
+          sirenMat,
+          sirenBeam,
+          leftArm,
+          rightArm,
+          leftLeg,
+          rightLeg,
+          offsetX: (idx - 1) * 1.85,
+          offsetZ: idx === 1 ? 0 : 0.85,
+          phase: idx * 1.45
+        };
+      }
+
+      const playerRig = buildHumanFugitive();
+      const officers = [buildPoliceOfficer(0), buildPoliceOfficer(1), buildPoliceOfficer(2)];
+
+      // =========================================================================
+      // 7. WIDE 3D STREET, RECYCLING ROAD CHUNKS & SCENERY PROPS
+      // =========================================================================
+      const CHUNK_LEN = 24;
+      const CHUNK_COUNT = 8;
+      const roadChunks = [];
+
+      const roadMat = new THREE.MeshLambertMaterial({ color: BIOMES[0].road });
+      const curbMat = new THREE.MeshLambertMaterial({ color: BIOMES[0].curb });
+      const sideGroundMat = new THREE.MeshLambertMaterial({ color: 0x9de6b8 });
+      const laneLineMat = new THREE.MeshBasicMaterial({ color: 0xfff9f0, transparent: true, opacity: 0.78 });
+
+      function buildRoadChunk(zPos) {
+        const g = new THREE.Group();
+        g.position.z = zPos;
+
+        // Main wide street surface
+        const road = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_HALF_WIDTH * 2 + 1.2, CHUNK_LEN), roadMat);
+        road.rotation.x = -Math.PI / 2;
+        g.add(road);
+
+        // Outer ground skirts
+        const skirtGeo = new THREE.PlaneGeometry(36, CHUNK_LEN);
+        const skirtL = new THREE.Mesh(skirtGeo, sideGroundMat);
+        skirtL.rotation.x = -Math.PI / 2;
+        skirtL.position.set(-(ROAD_HALF_WIDTH + 18.6), -0.05, 0);
+        g.add(skirtL);
+        const skirtR = skirtL.clone();
+        skirtR.position.x = ROAD_HALF_WIDTH + 18.6;
+        g.add(skirtR);
+
+        // Raised pastel curbs on both sides
+        const curbGeo = new THREE.BoxGeometry(0.95, 0.42, CHUNK_LEN);
+        const curbL = new THREE.Mesh(curbGeo, curbMat);
+        curbL.position.set(-(ROAD_HALF_WIDTH + 0.6), 0.21, 0);
+        g.add(curbL);
+        const curbR = curbL.clone();
+        curbR.position.x = ROAD_HALF_WIDTH + 0.6;
+        g.add(curbR);
+
+        // 4 dashed lane guide strips (marking 5 wide lanes cleanly)
+        const laneXs = [-4.1, -1.36, 1.36, 4.1];
+        for (const lx of laneXs) {
+          for (let dz = -8; dz <= 8; dz += 8) {
+            const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 3.6), laneLineMat);
+            dash.rotation.x = -Math.PI / 2;
+            dash.position.set(lx, 0.015, dz);
+            g.add(dash);
+          }
+        }
+
+        // Roadside buildings / props container (re-themed as chunks recycle)
+        const propsGroup = new THREE.Group();
+        g.add(propsGroup);
+        populateChunkProps(propsGroup, 0);
+
+        scene.add(g);
+        return { group: g, propsGroup, biomeIdx: 0 };
+      }
+
+      function populateChunkProps(container, biomeIdx) {
+        while (container.children.length) container.remove(container.children[0]);
+        const b = BIOMES[biomeIdx];
+        const sideXs = [-(ROAD_HALF_WIDTH + 3.8), ROAD_HALF_WIDTH + 3.8];
+
+        for (let s = 0; s < 2; s++) {
+          const sx = sideXs[s];
+          const sign = s === 0 ? -1 : 1;
+          for (let i = 0; i < 2; i++) {
+            const z = -6 + i * 12;
+            const col = b.propColors[(i + s * 2) % b.propColors.length];
+            const mat = new THREE.MeshLambertMaterial({ color: col });
+
+            if (biomeIdx === 0) {
+              // Shopping street pastel shopfronts + striped awnings + streetlamp
+              const h = 5.5 + ((i + s) % 2) * 2.2;
+              const bldg = new THREE.Mesh(new THREE.BoxGeometry(4.2, h, 7.6), mat);
+              bldg.position.set(sx + sign * 1.4, h / 2, z);
+              container.add(bldg);
+              const awn = new THREE.Mesh(
+                new THREE.BoxGeometry(1.8, 0.45, 7.2),
+                new THREE.MeshLambertMaterial({ map: TEX.awning })
+              );
+              awn.position.set(sx - sign * 1.0, 2.8, z);
+              awn.rotation.z = sign * 0.22;
+              container.add(awn);
+            } else if (biomeIdx === 1) {
+              // Conveyor sushi giant teacups & soy sauce towers
+              const cup = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 1.4, 4.6, 12), mat);
+              cup.position.set(sx + sign * 0.8, 2.3, z);
+              container.add(cup);
+              const rim = new THREE.Mesh(
+                new THREE.TorusGeometry(1.75, 0.2, 8, 14),
+                new THREE.MeshLambertMaterial({ color: 0x402e32 })
+              );
+              rim.rotation.x = Math.PI / 2;
+              rim.position.set(sx + sign * 0.8, 4.5, z);
+              container.add(rim);
+            } else if (biomeIdx === 2) {
+              // Hot spring ryokan walls + glowing red chochin lanterns
+              const ryokan = new THREE.Mesh(new THREE.BoxGeometry(4.0, 5.2, 8.2), mat);
+              ryokan.position.set(sx + sign * 1.4, 2.6, z);
+              container.add(ryokan);
+              const roof = new THREE.Mesh(
+                new THREE.ConeGeometry(3.8, 1.8, 4),
+                new THREE.MeshLambertMaterial({ color: 0x4a3b47 })
+              );
+              roof.rotation.y = Math.PI / 4;
+              roof.position.set(sx + sign * 1.4, 6.1, z);
+              container.add(roof);
+              const lantern = new THREE.Mesh(
+                new THREE.SphereGeometry(0.55, 10, 8),
+                new THREE.MeshBasicMaterial({ color: 0xff6b6b })
+              );
+              lantern.position.set(sx - sign * 0.9, 3.6, z);
+              container.add(lantern);
+            } else if (biomeIdx === 3) {
+              // Above the clouds: fluffy cloud clusters + golden star rings
+              for (let k = 0; k < 3; k++) {
+                const puff = new THREE.Mesh(
+                  new THREE.SphereGeometry(1.5 + (k % 2) * 0.6, 10, 8),
+                  new THREE.MeshLambertMaterial({ color: 0xffffff })
+                );
+                puff.position.set(sx + sign * (k * 0.9), 1.4 + (k % 2) * 1.1, z + (k - 1) * 1.6);
+                container.add(puff);
+              }
+              if (i === 0) {
+                const halo = new THREE.Mesh(
+                  new THREE.TorusGeometry(1.4, 0.16, 8, 16),
+                  new THREE.MeshBasicMaterial({ color: 0xffd966 })
+                );
+                halo.position.set(sx + sign * 0.5, 5.8, z);
+                container.add(halo);
+              }
+            } else {
+              // Inside a dream: floating pastel crystals & giant puddings
+              const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(1.75), mat);
+              crystal.position.set(sx + sign * 0.9, 3.6 + i * 1.4, z);
+              container.add(crystal);
+              const giantPudding = new THREE.Mesh(
+                new THREE.CylinderGeometry(1.1, 1.5, 1.6, 12),
+                new THREE.MeshLambertMaterial({ color: 0xffd966 })
+              );
+              giantPudding.position.set(sx + sign * 2.2, 1.0, z + 3);
+              container.add(giantPudding);
+            }
+          }
+        }
+      }
+
+      for (let i = 0; i < CHUNK_COUNT; i++) {
+        roadChunks.push(buildRoadChunk(18 - i * CHUNK_LEN));
+      }
+
+      // =========================================================================
+      // 8. 3D OBSTACLES, HAZARDS, PATROL INTERCEPTORS & PARTICLES
+      // =========================================================================
+      const obstacles = [];
+      const interceptors = [];
+      const particles = [];
+
+      function spawnBurstParticles(x, y, z, colorHex, count = 12, speed = 7) {
+        if (prefs.reducedMotion) count = Math.min(count, 4);
+        const geo = new THREE.BoxGeometry(0.24, 0.24, 0.24);
+        const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+        for (let i = 0; i < count; i++) {
+          const m = new THREE.Mesh(geo, mat);
+          m.position.set(x, y, z);
+          const a = Math.random() * Math.PI * 2;
+          const up = 2.5 + Math.random() * speed;
+          const rad = 1.5 + Math.random() * speed;
+          scene.add(m);
+          particles.push({
+            mesh: m,
+            vx: Math.cos(a) * rad,
+            vy: up,
+            vz: Math.sin(a) * rad,
+            rotSpeed: (Math.random() - 0.5) * 12,
+            life: 0.45 + Math.random() * 0.35,
+            maxLife: 0.8
+          });
+        }
+      }
+
+      function spawnDustPuff(x, z, colorHex = 0xfff9f0) {
+        if (prefs.reducedMotion) return;
+        const m = new THREE.Mesh(
+          new THREE.SphereGeometry(0.22, 7, 7),
+          new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.7 })
+        );
+        m.position.set(x + (Math.random() - 0.5) * 0.35, 0.18, z + 0.3);
+        scene.add(m);
+        particles.push({
+          mesh: m,
+          vx: (Math.random() - 0.5) * 1.4,
+          vy: 1.6 + Math.random() * 1.2,
+          vz: 4.5,
+          rotSpeed: 2,
+          life: 0.28,
+          maxLife: 0.28
+        });
+      }
+
+      // Obstacle Factory (full / low / high / moving / rolling / steam)
+      function createObstacle(type, x, z, biomeIdx, extra = {}) {
+        const g = new THREE.Group();
+        g.position.set(x, 0, z);
+        const b = BIOMES[biomeIdx];
+
+        let halfW = 0.9;
+        let halfD = 0.8;
+        let minY = 0;
+        let maxY = 2.9;
+
+        if (type === 'full') {
+          // Tall solid pillar: vending machine / sushi stack / rock / dream block
+          halfW = 0.92;
+          halfD = 0.85;
+          maxY = 3.2;
+          const col = b.propColors[Math.floor((extra.rand || 0.3) * b.propColors.length)];
+          const body = new THREE.Mesh(
+            new THREE.BoxGeometry(halfW * 2, maxY, halfD * 2),
+            new THREE.MeshLambertMaterial({ color: col })
+          );
+          body.position.y = maxY / 2;
+          g.add(body);
+
+          // Cute vending machine / block front panel detail
+          const panel = new THREE.Mesh(
+            new THREE.BoxGeometry(halfW * 1.5, maxY * 0.55, 0.12),
+            new THREE.MeshBasicMaterial({ color: 0xfff9f0 })
+          );
+          panel.position.set(0, maxY * 0.58, halfD + 0.02);
+          g.add(panel);
+
+          const trim = new THREE.Mesh(
+            new THREE.BoxGeometry(halfW * 2.04, 0.26, halfD * 2.04),
+            new THREE.MeshLambertMaterial({ color: 0x402e32 })
+          );
+          trim.position.y = maxY - 0.15;
+          g.add(trim);
+          g.add(createBlobShadow(halfW * 1.15, halfD * 1.15, 0.34));
+        } else if (type === 'low') {
+          // Low jumpable hurdle (Police barricade / baskets / conveyor divider)
+          halfW = extra.wide ? 2.15 : 1.45;
+          halfD = 0.45;
+          minY = 0;
+          maxY = 1.05;
+          const bar = new THREE.Mesh(
+            new THREE.BoxGeometry(halfW * 2, 0.55, 0.46),
+            new THREE.MeshLambertMaterial({ map: TEX.hazardYellow })
+          );
+          bar.position.y = 0.72;
+          g.add(bar);
+
+          const legMat = new THREE.MeshLambertMaterial({ color: 0x402e32 });
+          const legL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.95, 0.55), legMat);
+          legL.position.set(-halfW + 0.2, 0.48, 0);
+          g.add(legL);
+          const legR = legL.clone();
+          legR.position.x = halfW - 0.2;
+          g.add(legR);
+
+          g.add(createBlobShadow(halfW * 1.05, 0.65, 0.36));
+        } else if (type === 'high') {
+          // Overhead barrier — SLIDE UNDER! (Clearance bottom Y = 1.32)
+          halfW = extra.wide ? 2.45 : 1.85;
+          halfD = 0.55;
+          minY = 1.32;
+          maxY = 3.45;
+
+          const beam = new THREE.Mesh(
+            new THREE.BoxGeometry(halfW * 2, 1.18, 0.75),
+            new THREE.MeshLambertMaterial({ map: TEX.hazardRed })
+          );
+          beam.position.y = 2.02;
+          g.add(beam);
+
+          // Glowing warning edge at bottom of overhead bar
+          const edge = new THREE.Mesh(
+            new THREE.BoxGeometry(halfW * 2.02, 0.16, 0.80),
+            new THREE.MeshBasicMaterial({ color: 0xffd966 })
+          );
+          edge.position.y = 1.38;
+          g.add(edge);
+
+          // Side support posts placed OUTSIDE slide clearance
+          const postMat = new THREE.MeshLambertMaterial({ color: 0x402e32 });
+          const postL = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 2.7, 8), postMat);
+          postL.position.set(-halfW - 0.12, 1.35, 0);
+          g.add(postL);
+          const postR = postL.clone();
+          postR.position.x = halfW + 0.12;
+          g.add(postR);
+
+          // Distinct ground shadow strip under overhead barrier so depth is super intuitive
+          const floorStrip = new THREE.Mesh(
+            new THREE.PlaneGeometry(halfW * 2, 1.25),
+            new THREE.MeshBasicMaterial({ color: 0x261a1e, transparent: true, opacity: 0.34, depthWrite: false })
+          );
+          floorStrip.rotation.x = -Math.PI / 2;
+          floorStrip.position.y = 0.035;
+          g.add(floorStrip);
+        } else if (type === 'moving') {
+          // Sideways gliding sushi plate / delivery trolley
+          halfW = 1.05;
+          halfD = 0.85;
+          minY = 0;
+          maxY = 1.25; // Jumpable OR dodgeable!
+          const plate = new THREE.Mesh(
+            new THREE.CylinderGeometry(1.05, 0.88, 0.32, 16),
+            new THREE.MeshLambertMaterial({ color: 0xff6b81 })
+          );
+          plate.position.y = 0.22;
+          g.add(plate);
+          const rice = new THREE.Mesh(
+            new THREE.BoxGeometry(1.15, 0.50, 0.85),
+            new THREE.MeshLambertMaterial({ color: 0xfff9f0 })
+          );
+          rice.position.y = 0.62;
+          g.add(rice);
+          const salmon = new THREE.Mesh(
+            new THREE.BoxGeometry(1.30, 0.26, 0.96),
+            new THREE.MeshLambertMaterial({ color: 0xff8c5a })
+          );
+          salmon.position.y = 0.98;
+          g.add(salmon);
+          g.add(createBlobShadow(1.1, 0.95, 0.36));
+        } else if (type === 'rolling') {
+          // Rolling giant caramel barrel / pudding boulder moving diagonally/laterally
+          halfW = 0.95;
+          halfD = 0.95;
+          minY = 0;
+          maxY = 1.85;
+          const rollPivot = new THREE.Group();
+          rollPivot.position.y = 0.95;
+          const drum = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.92, 0.92, 1.75, 14),
+            new THREE.MeshLambertMaterial({ color: 0xc96a2b })
+          );
+          drum.rotation.z = Math.PI / 2;
+          rollPivot.add(drum);
+          const band = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.95, 0.95, 0.34, 14),
+            new THREE.MeshLambertMaterial({ color: 0xffd966 })
+          );
+          band.rotation.z = Math.PI / 2;
+          rollPivot.add(band);
+          g.add(rollPivot);
+          g.userData.rollPivot = rollPivot;
+          g.add(createBlobShadow(1.05, 1.05, 0.38));
+        } else if (type === 'steam') {
+          // Oscillating Steam / Laser Vent Pillar (pulses UP/DOWN!)
+          halfW = 0.95;
+          halfD = 0.95;
+          minY = 0;
+          maxY = 3.4;
+          const vent = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.95, 1.1, 0.26, 14),
+            new THREE.MeshLambertMaterial({ color: 0x402e32 })
+          );
+          vent.position.y = 0.13;
+          g.add(vent);
+
+          const jet = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.72, 0.56, 3.4, 12),
+            new THREE.MeshBasicMaterial({ color: biomeIdx === 4 ? 0xff7be5 : 0xe8fbff, transparent: true, opacity: 0.78 })
+          );
+          jet.position.y = 1.7;
+          g.add(jet);
+          g.userData.jet = jet;
+        }
+
+        scene.add(g);
+        const obs = {
+          type,
+          mesh: g,
+          x,
+          z,
+          baseX: x,
+          halfW,
+          halfD,
+          minY,
+          maxY,
+          moveAmp: extra.moveAmp || 0,
+          moveFreq: extra.moveFreq || 0,
+          movePhase: extra.movePhase || 0,
+          vx: extra.vx || 0,
+          vzBonus: extra.vzBonus || 0,
+          dodged: false,
+          smashed: false,
+          smashVx: 0,
+          smashVy: 0,
+          smashVz: 0
+        };
+        obstacles.push(obs);
+        return obs;
+      }
+
+      // Charging Police Patrol Interceptor Car
+      function spawnInterceptor(targetX, diff) {
+        const g = new THREE.Group();
+
+        // Glowing red road lane warning strip
+        const warnMat = new THREE.MeshBasicMaterial({
+          color: 0xff2a4b,
+          transparent: true,
+          opacity: 0.48,
+          depthWrite: false
+        });
+        const warnStrip = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 86), warnMat);
+        warnStrip.rotation.x = -Math.PI / 2;
+        warnStrip.position.set(targetX, 0.04, -36);
+        scene.add(warnStrip);
+
+        // Patrol car 3D body (classic Japanese black & white panda patrol car!)
+        const whiteMat = new THREE.MeshLambertMaterial({ color: 0xfff9f0 });
+        const blackMat = new THREE.MeshLambertMaterial({ color: 0x26232b });
+        const glassMat = new THREE.MeshLambertMaterial({ color: 0x77c8ff });
+
+        const lower = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.65, 3.85), blackMat);
+        lower.position.y = 0.55;
+        g.add(lower);
+
+        const upper = new THREE.Mesh(new THREE.BoxGeometry(1.98, 0.36, 3.70), whiteMat);
+        upper.position.y = 0.98;
+        g.add(upper);
+
+        const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.68, 1.95), whiteMat);
+        cabin.position.set(0, 1.44, -0.15);
+        g.add(cabin);
+
+        const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.52, 0.12), glassMat);
+        windshield.position.set(0, 1.44, 0.82);
+        g.add(windshield);
+
+        // Flashing roof lightbar
+        const sirenRed = new THREE.Mesh(
+          new THREE.BoxGeometry(0.88, 0.24, 0.34),
+          new THREE.MeshBasicMaterial({ color: 0xff2a4b })
+        );
+        sirenRed.position.set(0, 1.90, -0.1);
+        g.add(sirenRed);
+
+        // Headlights
+        const hlMat = new THREE.MeshBasicMaterial({ color: 0xfff3a8 });
+        const hlL = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.22, 0.1), hlMat);
+        hlL.position.set(-0.68, 0.72, 1.93);
+        g.add(hlL);
+        const hlR = hlL.clone();
+        hlR.position.x = 0.68;
+        g.add(hlR);
+
+        // Wheels
+        const wheelGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.28, 10);
+        wheelGeo.rotateZ(Math.PI / 2);
+        const wCoords = [[-1.02, 0.36, 1.2], [1.02, 0.36, 1.2], [-1.02, 0.36, -1.2], [1.02, 0.36, -1.2]];
+        for (const wc of wCoords) {
+          const w = new THREE.Mesh(wheelGeo, blackMat);
+          w.position.set(wc[0], wc[1], wc[2]);
+          g.add(w);
+        }
+
+        g.add(createBlobShadow(1.25, 2.15, 0.44));
+        g.position.set(targetX, 0, -96);
+        g.visible = false;
+        scene.add(g);
+
+        sfx.siren();
+        interceptors.push({
+          mesh: g,
+          warnStrip,
+          warnMat,
+          sirenRed,
+          x: targetX,
+          z: -94,
+          halfW: 1.02,
+          halfD: 1.92,
+          warnTimer: diff.interceptorWarnSec,
+          charging: false,
+          crashed: false,
+          dodged: false,
+          crashVx: 0,
+          crashVy: 0,
+          crashVz: 0
+        });
+      }
+
+      // =========================================================================
+      // 9. GAME STATE, PHYSICS & PATTERN SPAWNER
+      // =========================================================================
+      const state = {
+        mode: 'TITLE', // TITLE, PLAYING, PAUSED, ARRESTED
+        rng: mulberry32(12345),
+        diff: DIFFICULTIES.HARD,
+        runTime: 0,
+        dist: 0,
+        speed: 16,
+        maxSpeedReached: 16,
+        policeGap: 24,
+        biomeIdx: 0,
+        lap: 1,
+        closeDodges: 0,
+        dodgePips: 0,
+        pileups: 0,
+        rampageTimer: 0,
+        invulnTimer: 0,
+        stumbleTimer: 0,
+        shakeTimer: 0,
+        hitFlashTimer: 0,
+        nextSpawnDist: 18,
+        interceptorTimer: 6.5,
+        stepAccum: 0,
+        stepAlt: false,
+        titleCamAngle: 0,
+        // Player physics
+        p: {
+          x: 0,
+          y: 0,
+          z: 0,
+          vx: 0,
+          vy: 0,
+          vz: 0,
+          jumpsLeft: 2,
+          flipAngle: 0,
+          flipping: false,
+          slideTimer: 0,
+          dashTimer: 0,
+          dashCd: 0,
+          dashDirX: 0,
+          dashDirZ: 0,
+          runPhase: 0
+        }
+      };
+
+      // Smoothly lerping biome colors
+      const curSkyCol = new THREE.Color(BIOMES[0].sky);
+      const curFogCol = new THREE.Color(BIOMES[0].fog);
+      const curRoadCol = new THREE.Color(BIOMES[0].road);
+      const curCurbCol = new THREE.Color(BIOMES[0].curb);
+
+      function clearEntities() {
+        for (const o of obstacles) scene.remove(o.mesh);
+        obstacles.length = 0;
+        for (const car of interceptors) {
+          scene.remove(car.mesh);
+          scene.remove(car.warnStrip);
+        }
+        interceptors.length = 0;
+        for (const pt of particles) scene.remove(pt.mesh);
+        particles.length = 0;
+      }
+
+      function getCurrentCharge(dist) {
+        let cur = CHARGES[0];
+        for (const c of CHARGES) {
+          if (dist >= c.dist) cur = c;
+        }
+        return cur;
+      }
+
+      function spawnComicPopup(text, bgColor = '#ffd966', textColor = '#402e32') {
+        const el = document.createElement('div');
+        el.className = 'comic-pop';
+        el.textContent = text;
+        el.style.background = bgColor;
+        el.style.color = textColor;
+        el.style.left = `${44 + Math.random() * 12}%`;
+        el.style.top = `${26 + Math.random() * 12}%`;
+        document.getElementById('popupLayer').appendChild(el);
+        setTimeout(() => el.remove(), 980);
+      }
+
+      function showToast(msg) {
+        const t = document.getElementById('statusToast');
+        t.textContent = msg;
+        t.style.display = 'block';
+        clearTimeout(t._timer);
+        t._timer = setTimeout(() => { t.style.display = 'none'; }, 2200);
+      }
+
+      // Challenge Pattern Spawner — forces weaving, jumping, double-jumping, sliding & depth spacing!
+      function spawnObstaclePattern() {
+        const r = state.rng;
+        const bIdx = state.biomeIdx;
+        const spawnZ = -92;
+        const lanes = [-4.9, -2.45, 0, 2.45, 4.9];
+        const intensity = Math.min(1, state.dist / 1600);
+        const roll = r();
+
+        if (roll < 0.20) {
+          // Pattern 1: Multi-Lane Police Ambush Gauntlet (Overhead + Low Hurdle + Full Pillars)
+          const patternChoice = Math.floor(r() * 3);
+          if (patternChoice === 0) {
+            createObstacle('high', -3.6, spawnZ, bIdx, { wide: true });
+            createObstacle('low', 0.6, spawnZ, bIdx);
+            createObstacle('full', 4.6, spawnZ, bIdx, { rand: r() });
+          } else if (patternChoice === 1) {
+            createObstacle('full', -4.7, spawnZ, bIdx, { rand: r() });
+            createObstacle('high', 0, spawnZ, bIdx, { wide: true });
+            createObstacle('low', 4.3, spawnZ, bIdx);
+          } else {
+            createObstacle('low', -3.8, spawnZ, bIdx, { wide: true });
+            createObstacle('full', 0, spawnZ, bIdx, { rand: r() });
+            createObstacle('high', 3.8, spawnZ, bIdx, { wide: true });
+          }
+        } else if (roll < 0.37) {
+          // Pattern 2: Full-width Jump-then-Slide Combo (or Slide-then-Jump!)
+          const slideFirst = r() < 0.5;
+          if (slideFirst) {
+            createObstacle('high', -2.7, spawnZ, bIdx, { wide: true });
+            createObstacle('high', 2.7, spawnZ, bIdx, { wide: true });
+            createObstacle('low', -2.5, spawnZ - 11.5, bIdx, { wide: true });
+            createObstacle('low', 2.5, spawnZ - 11.5, bIdx, { wide: true });
+          } else {
+            createObstacle('low', -2.6, spawnZ, bIdx, { wide: true });
+            createObstacle('low', 2.6, spawnZ, bIdx, { wide: true });
+            createObstacle('high', -2.6, spawnZ - 11.5, bIdx, { wide: true });
+            createObstacle('high', 2.6, spawnZ - 11.5, bIdx, { wide: true });
+          }
+        } else if (roll < 0.54) {
+          // Pattern 3: Sideways-Gliding Conveyor Sushi Plates + Pillars
+          const count = intensity > 0.35 ? 2 : 1;
+          for (let i = 0; i < count; i++) {
+            createObstacle('moving', 0, spawnZ - i * 8, bIdx, {
+              moveAmp: 4.5,
+              moveFreq: 2.1 + r() * 1.1 + intensity * 0.6,
+              movePhase: r() * Math.PI * 2
+            });
+          }
+          const pillarLane = lanes[Math.floor(r() * lanes.length)];
+          createObstacle('full', pillarLane, spawnZ - 4, bIdx, { rand: r() });
+        } else if (roll < 0.71) {
+          // Pattern 4: Diagonal Rolling Barrels / Giant Pudding Boulders
+          const dir = r() < 0.5 ? 1 : -1;
+          createObstacle('rolling', -dir * 4.8, spawnZ, bIdx, {
+            vx: dir * (4.2 + intensity * 2.4),
+            vzBonus: 6.5 + intensity * 4.0
+          });
+          if (intensity > 0.2 || state.diff.id === 'EXTREME') {
+            createObstacle('rolling', dir * 4.8, spawnZ - 7.5, bIdx, {
+              vx: -dir * (4.5 + intensity * 2.2),
+              vzBonus: 7.0
+            });
+          }
+          createObstacle('low', 0, spawnZ - 4, bIdx);
+        } else if (roll < 0.85) {
+          // Pattern 5: Tight Slalom Pillars + Oscillating Steam Jets
+          const gapIdx = Math.floor(r() * lanes.length);
+          for (let i = 0; i < lanes.length; i++) {
+            if (i === gapIdx) continue;
+            if (r() < 0.72) {
+              createObstacle(r() < 0.35 ? 'steam' : 'full', lanes[i], spawnZ + (i % 2) * 3.5, bIdx, {
+                rand: r(),
+                movePhase: r() * Math.PI * 2
+              });
+            }
+          }
+        } else {
+          // Pattern 6: Staggered Overhead Tunnel + Double Hurdle
+          createObstacle('full', -5.2, spawnZ, bIdx, { rand: r() });
+          createObstacle('full', 5.2, spawnZ, bIdx, { rand: r() });
+          createObstacle('high', 0, spawnZ, bIdx, { wide: true });
+          createObstacle('low', -2.2, spawnZ - 8.5, bIdx);
+          createObstacle('low', 2.2, spawnZ - 8.5, bIdx);
+        }
+      }
+
+      // =========================================================================
+      // 10. CONTROLS (KEYBOARD + 2D TOUCH/MOUSE DRAG + ACTION BUTTONS)
+      // =========================================================================
+      const keys = {
+        left: false,
+        right: false,
+        up: false,
+        down: false
+      };
+
+      const dragState = {
+        active: false,
+        pointerId: null,
+        startX: 0,
+        startY: 0,
+        curX: 0,
+        curY: 0,
+        inputX: 0,
+        inputZ: 0
+      };
+
+      let lastDownTapTime = 0;
+
+      function triggerJump() {
+        if (state.mode !== 'PLAYING') return;
+        sfx.unlock();
+        const p = state.p;
+        if (p.jumpsLeft > 0) {
+          const isDouble = p.jumpsLeft === 1 && p.y > 0.08;
+          p.vy = isDouble ? 14.8 : 16.0;
+          p.jumpsLeft--;
+          p.slideTimer = 0; // Cancel slide immediately on jump
+          if (isDouble) {
+            p.flipping = true;
+            p.flipAngle = 0;
+            sfx.doubleJump();
+            spawnBurstParticles(p.x, p.y + 0.5, p.z, 0xffd966, 10, 5.5);
+            spawnComicPopup(I18N[prefs.lang].popFlip, '#8be0c3');
+          } else {
+            sfx.jump();
+            spawnDustPuff(p.x, p.z, 0xfff9f0);
+          }
+          updateJumpPips();
+        }
+      }
+
+      function triggerSlideDash() {
+        if (state.mode !== 'PLAYING') return;
+        sfx.unlock();
+        const p = state.p;
+        // Fast-fall slam into slide if pressed in midair!
+        if (p.y > 0.15) {
+          p.vy = Math.min(p.vy, -24.0);
+        }
+        p.slideTimer = 0.62;
+
+        let withDash = false;
+        if (p.dashCd <= 0) {
+          withDash = true;
+          p.dashTimer = 0.24;
+          p.dashCd = 1.40;
+          // Dash in current input direction, or surge straight forward
+          const inX = getMoveInputX();
+          const inZ = getMoveInputZ();
+          const mag = Math.hypot(inX, inZ);
+          if (mag > 0.15) {
+            p.dashDirX = inX / mag;
+            p.dashDirZ = inZ / mag;
+          } else {
+            p.dashDirX = 0;
+            p.dashDirZ = -1;
+          }
+          spawnBurstParticles(p.x, Math.max(0.4, p.y + 0.5), p.z, 0x8be0c3, 10, 6);
+        }
+        sfx.slide(withDash);
+      }
+
+      function getMoveInputX() {
+        let x = 0;
+        if (keys.left) x -= 1;
+        if (keys.right) x += 1;
+        if (dragState.active) x += dragState.inputX;
+        return Math.max(-1, Math.min(1, x));
+      }
+
+      function getMoveInputZ() {
+        let z = 0;
+        if (keys.up) z -= 1;    // Forward (-Z)
+        if (keys.down) z += 1;  // Back (+Z)
+        if (dragState.active) z += dragState.inputZ;
+        return Math.max(-1, Math.min(1, z));
+      }
+
+      window.addEventListener('keydown', (e) => {
+        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+          e.preventDefault();
+        }
+        if (e.code === 'KeyP' || e.code === 'Escape') {
+          if (state.mode === 'PLAYING') pauseGame();
+          else if (state.mode === 'PAUSED') resumeGame();
+          return;
+        }
+        if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = true;
+        if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = true;
+        if (e.code === 'ArrowUp' || e.code === 'KeyW') keys.up = true;
+        if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+          if (!e.repeat) {
+            const now = performance.now();
+            if (now - lastDownTapTime < 280) {
+              triggerSlideDash();
+            }
+            lastDownTapTime = now;
+          }
+          keys.down = true;
+        }
+        if (e.code === 'Space' && !e.repeat) {
+          triggerJump();
+          document.getElementById('btnJump').classList.add('pressed');
+        }
+        if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyC') && !e.repeat) {
+          triggerSlideDash();
+          document.getElementById('btnSlideDash').classList.add('pressed');
+        }
+      });
+
+      window.addEventListener('keyup', (e) => {
+        if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = false;
+        if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = false;
+        if (e.code === 'ArrowUp' || e.code === 'KeyW') keys.up = false;
+        if (e.code === 'ArrowDown' || e.code === 'KeyS') keys.down = false;
+        if (e.code === 'Space') document.getElementById('btnJump').classList.remove('pressed');
+        if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyC') {
+          document.getElementById('btnSlideDash').classList.remove('pressed');
+        }
+      });
+
+      // 2D Pointer Drag Steering on Canvas (supports multi-touch alongside buttons!)
+      const dragInd = document.getElementById('dragIndicator');
+      const dragKnob = document.getElementById('dragKnob');
+
+      canvas.addEventListener('pointerdown', (e) => {
+        if (state.mode !== 'PLAYING') return;
+        sfx.unlock();
+        if (dragState.active) return;
+        dragState.active = true;
+        dragState.pointerId = e.pointerId;
+        dragState.startX = e.clientX;
+        dragState.startY = e.clientY;
+        dragState.curX = e.clientX;
+        dragState.curY = e.clientY;
+        dragState.inputX = 0;
+        dragState.inputZ = 0;
+        dragInd.style.display = 'block';
+        dragInd.style.left = `${e.clientX}px`;
+        dragInd.style.top = `${e.clientY}px`;
+        dragKnob.style.transform = 'translate(-50%, -50%)';
+        canvas.setPointerCapture(e.pointerId);
+      });
+
+      canvas.addEventListener('pointermove', (e) => {
+        if (!dragState.active || e.pointerId !== dragState.pointerId) return;
+        const maxRad = 54;
+        const dx = e.clientX - dragState.startX;
+        const dy = e.clientY - dragState.startY;
+        const dist = Math.hypot(dx, dy);
+        const clamped = Math.min(dist, maxRad);
+        const ang = Math.atan2(dy, dx);
+        const kx = dist > 0 ? Math.cos(ang) * clamped : 0;
+        const ky = dist > 0 ? Math.sin(ang) * clamped : 0;
+
+        dragState.inputX = kx / maxRad;
+        dragState.inputZ = ky / maxRad;
+        dragKnob.style.transform = `translate(calc(-50% + ${kx}px), calc(-50% + ${ky}px))`;
+
+        // Gently recenter origin if dragging far so quick reversals feel crisp!
+        if (dist > maxRad * 1.45) {
+          dragState.startX = e.clientX - Math.cos(ang) * maxRad;
+          dragState.startY = e.clientY - Math.sin(ang) * maxRad;
+          dragInd.style.left = `${dragState.startX}px`;
+          dragInd.style.top = `${dragState.startY}px`;
+        }
+      });
+
+      function endDrag(e) {
+        if (!dragState.active || (e && e.pointerId !== dragState.pointerId)) return;
+        dragState.active = false;
+        dragState.pointerId = null;
+        dragState.inputX = 0;
+        dragState.inputZ = 0;
+        dragInd.style.display = 'none';
+      }
+      canvas.addEventListener('pointerup', endDrag);
+      canvas.addEventListener('pointercancel', endDrag);
+
+      // Action Buttons (pointerdown for instant 0ms response on touch & mouse!)
+      const btnJumpEl = document.getElementById('btnJump');
+      const btnSlideEl = document.getElementById('btnSlideDash');
+      btnJumpEl.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        triggerJump();
+      });
+      btnSlideEl.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        triggerSlideDash();
+      });
+
+      // =========================================================================
+      // 11. SIMULATION STEP (FIXED TIMESTEP PHYSICS & COLLISIONS)
+      // =========================================================================
+      function onCloseDodge() {
+        state.closeDodges++;
+        state.policeGap = Math.min(state.diff.maxGap, state.policeGap + 1.0);
+        if (state.rampageTimer <= 0) {
+          state.dodgePips++;
+          sfx.closeDodge(state.dodgePips);
+          if (state.dodgePips >= 6) {
+            state.dodgePips = 0;
+            state.rampageTimer = 2.5;
+            sfx.rampage();
+            spawnComicPopup(I18N[prefs.lang].popRampage, 'linear-gradient(90deg,#ff9eb5,#ffd966,#8be0c3)');
+            spawnBurstParticles(state.p.x, state.p.y + 1.0, state.p.z, 0xffd966, 20, 9);
+          } else {
+            spawnComicPopup(I18N[prefs.lang].popDodge, '#ffd966');
+          }
+        } else {
+          sfx.closeDodge(6);
+        }
+      }
+
+      function onPlayerHit() {
+        if (state.invulnTimer > 0 || state.rampageTimer > 0) return;
+        const pen = state.diff.hitPenalty;
+        state.policeGap = Math.max(0, state.policeGap - pen);
+        state.invulnTimer = state.diff.invulnDur;
+        state.stumbleTimer = 0.55;
+        state.shakeTimer = 0.35;
+        state.hitFlashTimer = 0.22;
+        sfx.hit();
+        spawnBurstParticles(state.p.x, state.p.y + 1.0, state.p.z, 0xff5a6e, 14, 7);
+        spawnComicPopup(`${I18N[prefs.lang].popHit}${pen}m`, '#ff5a6e', '#ffffff');
+
+        if (state.policeGap <= 0.05) {
+          triggerArrest();
+        }
+      }
+
+      function stepSimulation(dt) {
+        const diff = state.diff;
+        const p = state.p;
+        state.runTime += dt;
+
+        // Speed progression
+        const targetBaseSpeed = Math.min(diff.maxSpeed, diff.baseSpeed + state.runTime * diff.speedRampPerSec);
+        let speedMult = 1.0;
+        if (state.rampageTimer > 0) speedMult = 1.24;
+        else if (state.stumbleTimer > 0) speedMult = 0.68;
+        else if (p.dashTimer > 0) speedMult = 1.18;
+
+        state.speed += (targetBaseSpeed * speedMult - state.speed) * Math.min(1, dt * 7);
+        if (state.speed > state.maxSpeedReached) state.maxSpeedReached = state.speed;
+
+        // Distance & Biomes (every 500m)
+        const dz = state.speed * dt;
+        state.dist += dz;
+        const totalSector = Math.floor(state.dist / 500);
+        const newBiome = totalSector % BIOMES.length;
+        const newLap = Math.floor(totalSector / BIOMES.length) + 1;
+        if (newBiome !== state.biomeIdx || newLap !== state.lap) {
+          state.biomeIdx = newBiome;
+          state.lap = newLap;
+          const bName = prefs.lang === 'ja' ? BIOMES[newBiome].nameJa : BIOMES[newBiome].nameEn;
+          spawnComicPopup(`${I18N[prefs.lang].popBiome}${bName}`, '#8be0c3');
+        }
+
+        // Escalating Police Pressure (uncapped!)
+        let pressure = 0;
+        if (state.runTime >= diff.pressureStartSec) {
+          const tiers = 1 + Math.floor((state.runTime - diff.pressureStartSec) / diff.pressureStepSec);
+          pressure = tiers * diff.pressureStepAmt;
+          if (state.rampageTimer <= 0) {
+            state.policeGap -= pressure * dt;
+          }
+        }
+        // Extra slight recovery during Rampage
+        if (state.rampageTimer > 0) {
+          state.policeGap = Math.min(diff.maxGap, state.policeGap + 1.2 * dt);
+        }
+
+        if (state.policeGap <= 0) {
+          state.policeGap = 0;
+          triggerArrest();
+          return;
+        }
+
+        // Timers
+        if (state.rampageTimer > 0) state.rampageTimer = Math.max(0, state.rampageTimer - dt);
+        if (state.invulnTimer > 0) state.invulnTimer = Math.max(0, state.invulnTimer - dt);
+        if (state.stumbleTimer > 0) state.stumbleTimer = Math.max(0, state.stumbleTimer - dt);
+        if (state.shakeTimer > 0) state.shakeTimer = Math.max(0, state.shakeTimer - dt);
+        if (state.hitFlashTimer > 0) state.hitFlashTimer = Math.max(0, state.hitFlashTimer - dt);
+        if (p.slideTimer > 0) p.slideTimer = Math.max(0, p.slideTimer - dt);
+        if (p.dashTimer > 0) p.dashTimer = Math.max(0, p.dashTimer - dt);
+        if (p.dashCd > 0) p.dashCd = Math.max(0, p.dashCd - dt);
+
+        // Player Free X & Z Movement
+        const inX = getMoveInputX();
+        const inZ = getMoveInputZ();
+        const steerMaxX = 16.5;
+        const steerMaxZ = 10.8;
+
+        let targetVx = inX * steerMaxX;
+        let targetVz = inZ * steerMaxZ;
+        if (p.dashTimer > 0) {
+          targetVx = p.dashDirX * 24.5;
+          targetVz = p.dashDirZ * 17.0;
+        }
+
+        const accel = p.dashTimer > 0 ? 28 : 18;
+        p.vx += (targetVx - p.vx) * Math.min(1, dt * accel);
+        p.vz += (targetVz - p.vz) * Math.min(1, dt * accel);
+
+        p.x += p.vx * dt;
+        p.z += p.vz * dt;
+
+        // Clamp within wide street & depth bounds
+        if (p.x < -PLAYER_MAX_X) { p.x = -PLAYER_MAX_X; p.vx = 0; }
+        if (p.x > PLAYER_MAX_X) { p.x = PLAYER_MAX_X; p.vx = 0; }
+        if (p.z < PLAYER_MIN_Z) { p.z = PLAYER_MIN_Z; p.vz = 0; }
+        if (p.z > PLAYER_MAX_Z) { p.z = PLAYER_MAX_Z; p.vz = 0; }
+
+        // Vertical Jump & Double Jump Physics
+        p.vy += GRAVITY * dt;
+        p.y += p.vy * dt;
+        if (p.y <= 0) {
+          p.y = 0;
+          p.vy = 0;
+          if (p.jumpsLeft < 2) {
+            p.jumpsLeft = 2;
+            p.flipping = false;
+            p.flipAngle = 0;
+            updateJumpPips();
+          }
+        }
+        if (p.flipping) {
+          p.flipAngle += dt * 13.5;
+          if (p.flipAngle >= Math.PI * 2) {
+            p.flipAngle = 0;
+            p.flipping = false;
+          }
+        }
+
+        // Slide dust particles & footstep SFX
+        if (p.y <= 0.05) {
+          if (p.slideTimer > 0) {
+            if (Math.random() < 0.45) spawnDustPuff(p.x, p.z, 0xffe8cc);
+          } else {
+            state.stepAccum += state.speed * dt;
+            if (state.stepAccum >= 4.2) {
+              state.stepAccum = 0;
+              state.stepAlt = !state.stepAlt;
+              sfx.footstep(state.stepAlt);
+            }
+          }
+        }
+
+        // Scroll & Recycle Road Chunks
+        for (const ch of roadChunks) {
+          ch.group.position.z += dz;
+          if (ch.group.position.z > 24) {
+            ch.group.position.z -= CHUNK_COUNT * CHUNK_LEN;
+            if (ch.biomeIdx !== state.biomeIdx) {
+              ch.biomeIdx = state.biomeIdx;
+              populateChunkProps(ch.propsGroup, state.biomeIdx);
+            }
+          }
+        }
+
+        // Spawn Obstacle Patterns
+        if (state.dist >= state.nextSpawnDist) {
+          spawnObstaclePattern();
+          const prog = Math.min(1, state.dist / 2200);
+          const spacing = diff.spawnBaseDist - (diff.spawnBaseDist - diff.spawnMinDist) * prog;
+          state.nextSpawnDist = state.dist + spacing * (0.88 + state.rng() * 0.28);
+        }
+
+        // Spawn Charging Police Patrol Interceptors
+        state.interceptorTimer -= dt;
+        if (state.interceptorTimer <= 0) {
+          const laneX = Math.max(-5.2, Math.min(5.2, p.x + (state.rng() - 0.5) * 3.2));
+          spawnInterceptor(laneX, diff);
+          const freqScale = Math.max(0.58, 1 - state.dist / 3600);
+          state.interceptorTimer = diff.interceptorInterval * freqScale * (0.85 + state.rng() * 0.3);
+        }
+
+        // Player Hitbox (shrinks cleanly during Crouch-Slide!)
+        const pHalfW = 0.35;
+        const pHalfD = 0.34;
+        const pMinY = p.y;
+        const pMaxY = p.y + (p.slideTimer > 0 ? 0.80 : 1.92);
+
+        // Update Obstacles & Collisions
+        for (let i = obstacles.length - 1; i >= 0; i--) {
+          const o = obstacles[i];
+          if (o.smashed) {
+            o.mesh.position.x += o.smashVx * dt;
+            o.mesh.position.y += o.smashVy * dt;
+            o.mesh.position.z += o.smashVz * dt;
+            o.smashVy -= 28 * dt;
+            o.mesh.rotation.x += dt * 7;
+            o.mesh.rotation.z += dt * 6;
+            if (o.mesh.position.y < -6 || o.mesh.position.z > 24) {
+              scene.remove(o.mesh);
+              obstacles.splice(i, 1);
+            }
+            continue;
+          }
+
+          o.z += (state.speed + o.vzBonus) * dt;
+          if (o.type === 'moving') {
+            o.x = o.baseX + Math.sin(state.runTime * o.moveFreq + o.movePhase) * o.moveAmp;
+            o.x = Math.max(-ROAD_HALF_WIDTH + 1.1, Math.min(ROAD_HALF_WIDTH - 1.1, o.x));
+          } else if (o.type === 'rolling') {
+            o.x += o.vx * dt;
+            if (o.x < -ROAD_HALF_WIDTH + 1.0 || o.x > ROAD_HALF_WIDTH - 1.0) {
+              o.vx = -o.vx;
+            }
+            if (o.mesh.userData.rollPivot) {
+              o.mesh.userData.rollPivot.rotation.x += dt * 8.5;
+              o.mesh.userData.rollPivot.rotation.z -= o.vx * dt * 0.6;
+            }
+          } else if (o.type === 'steam') {
+            // Oscillating vertical steam column
+            const wave = Math.sin(state.runTime * 3.8 + o.movePhase);
+            const active = wave > -0.15;
+            const scaleY = active ? 1.0 : 0.14;
+            if (o.mesh.userData.jet) {
+              o.mesh.userData.jet.scale.y = scaleY;
+              o.mesh.userData.jet.position.y = 1.7 * scaleY;
+              o.mesh.userData.jet.material.opacity = active ? 0.82 : 0.25;
+            }
+            o.maxY = active ? 3.4 : 0.45;
+          }
+
+          o.mesh.position.set(o.x, 0, o.z);
+
+          // 3D AABB Overlap Check
+          const overlapX = Math.abs(p.x - o.x) < (pHalfW + o.halfW);
+          const overlapZ = Math.abs(p.z - o.z) < (pHalfD + o.halfD);
+          const overlapY = pMinY < o.maxY && pMaxY > o.minY;
+
+          if (overlapX && overlapZ && overlapY) {
+            if (state.rampageTimer > 0) {
+              // Smash right through during Rampage!
+              o.smashed = true;
+              o.smashVx = (o.x >= p.x ? 1 : -1) * (9 + Math.random() * 6);
+              o.smashVy = 11 + Math.random() * 5;
+              o.smashVz = -14;
+              state.policeGap = Math.min(diff.maxGap, state.policeGap + 1.5);
+              sfx.smash();
+              spawnBurstParticles(o.x, 1.2, o.z, 0xffd966, 12, 8);
+              spawnComicPopup(I18N[prefs.lang].popSmash, '#ffd966');
+            } else {
+              onPlayerHit();
+              o.dodged = true; // Prevent double-counting after hit
+            }
+          } else if (!o.dodged && o.z > p.z + o.halfD + 0.4) {
+            // Close Dodge Check (tightly weaving past, jumping over, or sliding underneath!)
+            const nearX = Math.abs(p.x - o.x) < (pHalfW + o.halfW + 1.25);
+            const passedOverOrUnder = overlapX && (pMinY >= o.maxY - 0.1 || pMaxY <= o.minY + 0.15);
+            if (nearX || passedOverOrUnder) {
+              o.dodged = true;
+              onCloseDodge();
+            } else {
+              o.dodged = true;
+            }
+          }
+
+          if (o.z > 20) {
+            scene.remove(o.mesh);
+            obstacles.splice(i, 1);
+          }
+        }
+
+        // Update Charging Police Patrol Interceptors + Pileup Crash Detection
+        for (let i = interceptors.length - 1; i >= 0; i--) {
+          const car = interceptors[i];
+
+          if (car.crashed) {
+            car.mesh.position.x += car.crashVx * dt;
+            car.mesh.position.y += car.crashVy * dt;
+            car.mesh.position.z += car.crashVz * dt;
+            car.crashVy -= 26 * dt;
+            car.mesh.rotation.x += dt * 5.5;
+            car.mesh.rotation.y += dt * 6.5;
+            if (car.mesh.position.y < -8 || car.mesh.position.z > 28) {
+              scene.remove(car.mesh);
+              interceptors.splice(i, 1);
+            }
+            continue;
+          }
+
+          // Flash roof siren red/blue
+          const flash = Math.floor(state.runTime * 14) % 2 === 0;
+          car.sirenRed.material.color.setHex(flash ? 0xff2244 : 0x3399ff);
+
+          if (!car.charging) {
+            car.warnTimer -= dt;
+            // Subtle homing even while warning so player must actively dodge or bait!
+            const dx = p.x - car.x;
+            car.x += Math.sign(dx) * Math.min(Math.abs(dx), diff.interceptorHoming * 0.55 * dt);
+            car.x = Math.max(-5.4, Math.min(5.4, car.x));
+            car.warnStrip.position.x = car.x;
+            car.warnMat.opacity = 0.25 + 0.35 * Math.abs(Math.sin(state.runTime * 22));
+            if (car.warnTimer <= 0) {
+              car.charging = true;
+              car.mesh.visible = true;
+              car.mesh.position.set(car.x, 0, -90);
+              scene.remove(car.warnStrip);
+            }
+            continue;
+          }
+
+          // Actively charge forward with homing until close to player
+          car.z += (state.speed + diff.interceptorSpeedBonus) * dt;
+          if (car.z < p.z - 8.5) {
+            const dx = p.x - car.x;
+            car.x += Math.sign(dx) * Math.min(Math.abs(dx), diff.interceptorHoming * dt);
+            car.x = Math.max(-5.4, Math.min(5.4, car.x));
+          }
+          car.mesh.position.set(car.x, 0, car.z);
+
+          // Check Pileup Crash with ANY solid obstacle!
+          let hitObs = null;
+          for (const o of obstacles) {
+            if (o.smashed || o.type === 'steam') continue;
+            if (Math.abs(car.x - o.x) < (car.halfW + o.halfW) && Math.abs(car.z - o.z) < (car.halfD + o.halfD)) {
+              hitObs = o;
+              break;
+            }
+          }
+          if (hitObs) {
+            car.crashed = true;
+            car.crashVx = (Math.random() - 0.5) * 14;
+            car.crashVy = 14;
+            car.crashVz = -10;
+            hitObs.smashed = true;
+            hitObs.smashVx = -car.crashVx;
+            hitObs.smashVy = 12;
+            hitObs.smashVz = -12;
+
+            state.pileups++;
+            state.policeGap = Math.min(diff.maxGap, state.policeGap + 7.0);
+            state.shakeTimer = 0.28;
+            sfx.pileup();
+            spawnBurstParticles(car.x, 1.2, car.z, 0xffd966, 18, 10);
+            spawnBurstParticles(car.x, 1.4, car.z, 0xff5a6e, 12, 9);
+            spawnComicPopup(I18N[prefs.lang].popPileup, '#8be0c3');
+            continue;
+          }
+
+          // Player vs Interceptor Collision
+          const ox = Math.abs(p.x - car.x) < (pHalfW + car.halfW);
+          const oz = Math.abs(p.z - car.z) < (pHalfD + car.halfD);
+          const oy = pMinY < 1.85;
+          if (ox && oz && oy) {
+            if (state.rampageTimer > 0) {
+              car.crashed = true;
+              car.crashVx = (car.x >= p.x ? 1 : -1) * 12;
+              car.crashVy = 14;
+              car.crashVz = -14;
+              state.pileups++;
+              state.policeGap = Math.min(diff.maxGap, state.policeGap + 7.0);
+              sfx.pileup();
+              spawnBurstParticles(car.x, 1.2, car.z, 0xffd966, 18, 10);
+              spawnComicPopup(I18N[prefs.lang].popPileup, '#ffd966');
+            } else {
+              onPlayerHit();
+              car.dodged = true;
+            }
+          } else if (!car.dodged && car.z > p.z + car.halfD + 0.6) {
+            car.dodged = true;
+            if (Math.abs(p.x - car.x) < car.halfW + 1.8) {
+              onCloseDodge();
+            }
+          }
+
+          if (car.z > 22) {
+            scene.remove(car.mesh);
+            interceptors.splice(i, 1);
+          }
+        }
+      }
+
+      // =========================================================================
+      // 12. PROCEDURAL 3D ANIMATIONS (HUMAN FUGITIVE, OFFICERS, PARTICLES, CAM)
+      // =========================================================================
+      function updateVisuals(dt, elapsed) {
+        const p = state.p;
+
+        // Smooth Biome Color Lerp
+        const b = BIOMES[state.biomeIdx];
+        const lerpRate = Math.min(1, dt * 1.8);
+        curSkyCol.lerp(new THREE.Color(b.sky), lerpRate);
+        curFogCol.lerp(new THREE.Color(b.fog), lerpRate);
+        curRoadCol.lerp(new THREE.Color(b.road), lerpRate);
+        curCurbCol.lerp(new THREE.Color(b.curb), lerpRate);
+        scene.background.copy(curSkyCol);
+        scene.fog.color.copy(curFogCol);
+        roadMat.color.copy(curRoadCol);
+        curbMat.color.copy(curCurbCol);
+
+        // Title Demo Animation (live 3D chase behind title screen!)
+        if (state.mode === 'TITLE') {
+          const demoDz = 15 * dt;
+          for (const ch of roadChunks) {
+            ch.group.position.z += demoDz;
+            if (ch.group.position.z > 24) ch.group.position.z -= CHUNK_COUNT * CHUNK_LEN;
+          }
+          p.x = Math.sin(elapsed * 1.4) * 2.4;
+          p.z = Math.cos(elapsed * 0.9) * 1.1;
+          p.vx = Math.cos(elapsed * 1.4) * 3.4;
+          const hopWave = Math.sin(elapsed * 2.2);
+          p.y = hopWave > 0.72 ? Math.sin(((hopWave - 0.72) / 0.28) * Math.PI) * 1.4 : 0;
+          p.slideTimer = 0;
+          p.runPhase += dt * 15;
+        } else if (state.mode === 'PLAYING') {
+          p.runPhase += dt * (state.speed * 0.78);
+        }
+
+        // Position & Animate Human Fugitive
+        playerRig.root.position.set(p.x, p.y, p.z);
+
+        // Grounded Shadow directly beneath player (shrinks slightly with altitude)
+        playerRig.shadow.position.set(p.x, 0.03, p.z);
+        const sScale = Math.max(0.35, 1.0 - p.y * 0.14);
+        playerRig.shadow.scale.set(0.78 * sScale, 0.78 * sScale, 1);
+        playerRig.shadow.material.opacity = 0.42 * sScale;
+
+        // Blink visibility during invulnerability frames
+        playerRig.root.visible = state.invulnTimer > 0 ? Math.floor(elapsed * 24) % 2 === 0 : true;
+
+        const bp = playerRig.bodyPivot;
+        if (state.mode === 'ARRESTED') {
+          // Surrender pose (arms up holding spoon & pudding, dizzy sway)
+          bp.position.y = 0;
+          bp.rotation.set(0, Math.sin(elapsed * 2) * 0.25, Math.sin(elapsed * 6) * 0.08);
+          playerRig.leftArmPivot.rotation.set(Math.PI * 0.85, 0, 0.3);
+          playerRig.rightArmPivot.rotation.set(Math.PI * 0.85, 0, -0.3);
+          playerRig.leftLegPivot.rotation.x = 0;
+          playerRig.rightLegPivot.rotation.x = 0;
+        } else if (p.slideTimer > 0) {
+          // Low aerodynamic crouch-slide!
+          bp.position.y = -0.52;
+          bp.rotation.set(-1.12, 0, -p.vx * 0.03);
+          playerRig.leftLegPivot.rotation.x = -0.9;
+          playerRig.rightLegPivot.rotation.x = 0.55;
+          playerRig.leftArmPivot.rotation.x = 0.9;
+          playerRig.rightArmPivot.rotation.x = 0.6;
+        } else if (p.y > 0.08) {
+          // Midair Jump / Double-Jump 360 Flip
+          bp.position.y = 0.05;
+          bp.rotation.set(p.flipping ? -p.flipAngle : -0.18, -p.vx * 0.025, -p.vx * 0.035);
+          playerRig.leftLegPivot.rotation.x = 0.85;
+          playerRig.rightLegPivot.rotation.x = -0.65;
+          playerRig.leftArmPivot.rotation.x = -1.2;
+          playerRig.rightArmPivot.rotation.x = -1.4;
+        } else {
+          // Frantic Human Sprinting Cycle!
+          const swing = Math.sin(p.runPhase);
+          const bob = Math.abs(Math.cos(p.runPhase)) * 0.14;
+          bp.position.y = bob;
+          const stumbleTilt = state.stumbleTimer > 0 ? Math.sin(elapsed * 32) * 0.26 : 0;
+          bp.rotation.set(0.22, -p.vx * 0.03, -p.vx * 0.035 + stumbleTilt);
+
+          playerRig.leftLegPivot.rotation.x = swing * 1.05;
+          playerRig.rightLegPivot.rotation.x = -swing * 1.05;
+          // Left arm clutches pudding forward while pumping slightly; right arm pumps giant spoon wildly
+          playerRig.leftArmPivot.rotation.x = -0.78 - swing * 0.35;
+          playerRig.rightArmPivot.rotation.x = 0.15 + swing * 0.95;
+        }
+
+        // Pudding cup spring wobble & head panic bob
+        playerRig.puddingPivot.rotation.z = Math.sin(elapsed * 18) * 0.16 - p.vx * 0.02;
+        playerRig.puddingPivot.rotation.x = Math.cos(elapsed * 16) * 0.12;
+        playerRig.headGroup.rotation.z = Math.sin(p.runPhase * 0.5) * 0.07;
+
+        // Animated flying sweat drops
+        const sweatActive = state.mode !== 'ARRESTED';
+        for (const sd of playerRig.sweatDrops) {
+          sd.mesh.visible = sweatActive;
+          const t = (elapsed * 3.2 + sd.phase) % 1;
+          sd.mesh.position.set(sd.side * (0.34 + t * 0.35), 0.36 + Math.sin(t * Math.PI) * 0.28, 0.05 + t * 0.72);
+          sd.mesh.scale.setScalar(1 - t * 0.6);
+        }
+
+        // Rainbow Aura Ring (Rampage or Dash)
+        if (state.rampageTimer > 0) {
+          playerRig.auraRing.material.opacity = 0.85;
+          playerRig.auraRing.material.color.setHSL((elapsed * 2.5) % 1, 0.95, 0.65);
+          playerRig.auraRing.rotation.z = elapsed * 8;
+          playerRig.auraRing.scale.setScalar(1.0 + Math.sin(elapsed * 18) * 0.14);
+        } else if (p.dashTimer > 0) {
+          playerRig.auraRing.material.opacity = 0.65;
+          playerRig.auraRing.material.color.setHex(0x8be0c3);
+          playerRig.auraRing.scale.setScalar(1.15);
+        } else {
+          playerRig.auraRing.material.opacity = 0;
+        }
+
+        // Animate 3 Pursuing 3D Human Police Officers on Foot!
+        const gapRatio = state.mode === 'TITLE' ? 0.24 : Math.max(0, Math.min(1, state.policeGap / state.diff.maxGap));
+        const baseChaseZ = p.z + 2.35 + gapRatio * 10.5;
+        for (let i = 0; i < officers.length; i++) {
+          const off = officers[i];
+          const targetX = Math.max(-ROAD_HALF_WIDTH + 0.9, Math.min(ROAD_HALF_WIDTH - 0.9, p.x + off.offsetX * (0.55 + gapRatio * 0.6)));
+          off.root.position.x += (targetX - off.root.position.x) * Math.min(1, dt * 5.2);
+          off.root.position.z += (baseChaseZ + off.offsetZ - off.root.position.z) * Math.min(1, dt * 6.0);
+
+          const ph = elapsed * 16.5 + off.phase;
+          const sw = Math.sin(ph);
+          off.root.position.y = Math.abs(Math.cos(ph)) * 0.12;
+          off.leftLeg.rotation.x = sw * 1.0;
+          off.rightLeg.rotation.x = -sw * 1.0;
+          off.leftArm.rotation.x = -sw * 0.85;
+          off.rightArm.rotation.x = -0.9 + Math.sin(ph * 1.5) * 0.55; // Waving baton!
+          // Spin miniature red cap siren!
+          off.sirenPivot.rotation.y = elapsed * 11 + i * 2.1;
+          const redOn = Math.floor(elapsed * 12 + i) % 2 === 0;
+          off.sirenMat.color.setHex(redOn ? 0xff2244 : 0xff99aa);
+          off.sirenBeam.material.opacity = redOn ? 0.55 : 0.18;
+        }
+
+        // Update Burst & Dust Particles
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const pt = particles[i];
+          pt.life -= dt;
+          if (pt.life <= 0) {
+            scene.remove(pt.mesh);
+            particles.splice(i, 1);
+            continue;
+          }
+          pt.mesh.position.x += pt.vx * dt;
+          pt.mesh.position.y += pt.vy * dt;
+          pt.mesh.position.z += pt.vz * dt;
+          pt.vy -= 18 * dt;
+          pt.mesh.rotation.x += pt.rotSpeed * dt;
+          pt.mesh.rotation.y += pt.rotSpeed * dt;
+          pt.mesh.scale.setScalar(Math.max(0.01, pt.life / pt.maxLife));
+        }
+
+        // Camera Positioning & Dynamic FOV
+        if (state.mode === 'TITLE') {
+          state.titleCamAngle += dt * 0.35;
+          const cx = Math.sin(state.titleCamAngle) * 4.2;
+          camera.position.set(cx, 5.2, 9.6);
+          camera.lookAt(p.x * 0.5, 1.5, -2.5);
+          camera.fov += (56 - camera.fov) * Math.min(1, dt * 4);
+          camera.updateProjectionMatrix();
+        } else {
+          const shakeAmp = (!prefs.reducedMotion && state.shakeTimer > 0) ? state.shakeTimer * 0.9 : 0;
+          const sx = (Math.random() - 0.5) * shakeAmp;
+          const sy = (Math.random() - 0.5) * shakeAmp;
+          const targetCamX = p.x * 0.58;
+          const targetCamY = 6.1 + p.y * 0.35;
+          const targetCamZ = 10.6 + p.z * 0.45;
+          camera.position.x += (targetCamX - camera.position.x) * Math.min(1, dt * 7.5);
+          camera.position.y += (targetCamY - camera.position.y) * Math.min(1, dt * 6.5);
+          camera.position.z += (targetCamZ - camera.position.z) * Math.min(1, dt * 6.5);
+          camera.position.x += sx;
+          camera.position.y += sy;
+          camera.lookAt(p.x * 0.45, 1.45 + p.y * 0.25, p.z - 12.0);
+
+          const desiredFov = state.rampageTimer > 0 ? 67 : (p.dashTimer > 0 ? 64 : 58 + Math.max(0, (state.speed - 16) * 0.22));
+          camera.fov += (desiredFov - camera.fov) * Math.min(1, dt * 6);
+          camera.updateProjectionMatrix();
+        }
+
+        // Screen FX Overlays
+        const dangerEl = document.getElementById('dangerVignette');
+        const rampEl = document.getElementById('rampageVignette');
+        const flashEl = document.getElementById('hitFlash');
+        const linesEl = document.getElementById('speedLines');
+
+        if (state.mode === 'PLAYING') {
+          const dangerAmt = state.policeGap < 9 ? (1 - state.policeGap / 9) * (0.55 + 0.45 * Math.abs(Math.sin(elapsed * 9))) : 0;
+          dangerEl.style.opacity = prefs.reducedMotion ? (dangerAmt * 0.35).toFixed(2) : dangerAmt.toFixed(2);
+          rampEl.style.opacity = state.rampageTimer > 0 ? (prefs.reducedMotion ? '0.35' : '0.9') : '0';
+          flashEl.style.opacity = state.hitFlashTimer > 0 ? '0.85' : '0';
+          const showLines = !prefs.reducedMotion && (state.rampageTimer > 0 || p.dashTimer > 0 || state.speed > 30);
+          linesEl.style.opacity = showLines ? (state.rampageTimer > 0 ? '0.75' : '0.38') : '0';
+        } else {
+          dangerEl.style.opacity = '0';
+          rampEl.style.opacity = '0';
+          flashEl.style.opacity = '0';
+          linesEl.style.opacity = '0';
+        }
+      }
+
+      // =========================================================================
+      // 13. HUD & UI STATE SYNCHRONIZATION
+      // =========================================================================
+      let cachedLeaderboard = [];
+      let cachedBest = 0;
+
+      function updateJumpPips() {
+        document.getElementById('jPip1').classList.toggle('ready', state.p.jumpsLeft >= 1);
+        document.getElementById('jPip2').classList.toggle('ready', state.p.jumpsLeft >= 2);
+      }
+
+      function updateHud() {
+        const L = I18N[prefs.lang];
+        const dInt = Math.floor(state.dist);
+        document.getElementById('hudDist').textContent = `${dInt} m`;
+
+        const b = BIOMES[state.biomeIdx];
+        const lapStr = state.lap > 1 ? (prefs.lang === 'ja' ? ` (${state.lap}${L.lapSuffix})` : ` (${L.lapSuffix}${state.lap})`) : '';
+        document.getElementById('hudTown').textContent = `${prefs.lang === 'ja' ? b.nameJa : b.nameEn}${lapStr}`;
+
+        const ch = getCurrentCharge(dInt);
+        document.getElementById('hudCharge').textContent = prefs.lang === 'ja' ? ch.ja : ch.en;
+
+        // Police Gap Bar & Pressure badge
+        document.getElementById('hudGapVal').textContent = `${state.policeGap.toFixed(1)}m`;
+        const gapPct = Math.max(0, Math.min(100, (state.policeGap / state.diff.maxGap) * 100));
+        document.getElementById('hudGapBar').style.width = `${gapPct}%`;
+
+        const pTag = document.getElementById('hudPressureTag');
+        if (state.runTime >= state.diff.pressureStartSec) {
+          const tiers = 1 + Math.floor((state.runTime - state.diff.pressureStartSec) / state.diff.pressureStepSec);
+          const amt = (tiers * state.diff.pressureStepAmt).toFixed(2);
+          pTag.textContent = `+${amt}m/s`;
+          pTag.style.display = 'inline-block';
+        } else {
+          pTag.style.display = 'none';
+        }
+
+        // Rampage 6-pip meter
+        for (let i = 0; i < 6; i++) {
+          const el = document.getElementById(`pip${i}`);
+          el.classList.toggle('rampage', state.rampageTimer > 0);
+          el.classList.toggle('filled', state.rampageTimer <= 0 && i < state.dodgePips);
+        }
+
+        // Dash cooldown bar inside SLIDE/DASH button
+        const cdRatio = Math.max(0, Math.min(1, state.p.dashCd / 1.40));
+        document.getElementById('dashCdFill').style.transform = `scaleX(${cdRatio})`;
+
+        // Personal Best & Next Rank Target
+        const dispBest = Math.max(cachedBest, dInt);
+        document.getElementById('hudBestChip').textContent = `🏆 BEST: ${dispBest}m`;
+
+        let nextTarget = null;
+        for (let i = cachedLeaderboard.length - 1; i >= 0; i--) {
+          if (cachedLeaderboard[i].dist > dInt) {
+            nextTarget = cachedLeaderboard[i];
+            break;
+          }
+        }
+        document.getElementById('hudNextChip').textContent = nextTarget
+          ? `${L.nextRank}: ${nextTarget.dist}m`
+          : L.rank1st;
+
+        // Fade bottom control hint after 5 seconds
+        document.getElementById('hudBottomHint').style.opacity = state.runTime > 5.5 ? '0' : '1';
+      }
+
+      function applyLocalization() {
+        const L = I18N[prefs.lang];
+        document.getElementById('tBadge').textContent = L.badge;
+        document.getElementById('tTitle').textContent = L.title;
+        document.getElementById('tSub').textContent = L.sub;
+        document.getElementById('kMove').textContent = L.kMove;
+        document.getElementById('cMove').textContent = L.cMove;
+        document.getElementById('cJump').textContent = L.cJump;
+        document.getElementById('cSlide').textContent = L.cSlide;
+        document.getElementById('cBait').textContent = L.cBait;
+        document.getElementById('btnStart').textContent = L.start;
+        document.getElementById('btnOpenProfile').textContent = L.profileBtn;
+        document.getElementById('btnOpenRank').textContent = L.rankBtn;
+        document.getElementById('hudPoliceLabel').textContent = L.policeLbl;
+        document.getElementById('lblSlideBtn').textContent = L.slideBtn;
+        document.getElementById('lblJumpBtn').textContent = L.jumpBtn;
+        document.getElementById('hudBottomHint').textContent = L.hint;
+        document.getElementById('pTitle').textContent = L.pauseTitle;
+        document.getElementById('pSub').textContent = L.pauseSub;
+        document.getElementById('btnResume').textContent = L.resume;
+        document.getElementById('btnPauseRestart').textContent = L.restart;
+        document.getElementById('btnPauseTitle').textContent = L.backTitle;
+        document.getElementById('aBanner').textContent = L.arrestBanner;
+        document.getElementById('aConfessLabel').textContent = L.confessLbl;
+        document.getElementById('stBestLbl').textContent = L.stBest;
+        document.getElementById('stDodgeLbl').textContent = L.stDodge;
+        document.getElementById('stPileupLbl').textContent = L.stPileup;
+        document.getElementById('stSpeedLbl').textContent = L.stSpeed;
+        document.getElementById('btnRetry').textContent = L.retry;
+        document.getElementById('prTitle').textContent = L.prTitle;
+        document.getElementById('rkTitle').textContent = L.rkTitle;
+        document.getElementById('btnCloseRank').textContent = L.close;
+
+        // Sync toggles
+        const soundTxt = prefs.muted ? L.sfxOff : L.sfxOn;
+        document.getElementById('btnSound').textContent = soundTxt;
+        document.getElementById('btnPauseSound').textContent = soundTxt;
+        document.getElementById('btnSound').classList.toggle('on', !prefs.muted);
+        document.getElementById('btnPauseSound').classList.toggle('on', !prefs.muted);
+        document.getElementById('btnHudMute').textContent = prefs.muted ? '🔇' : '🔊';
+
+        const motionTxt = prefs.reducedMotion ? L.motionRed : L.motionStd;
+        document.getElementById('btnMotion').textContent = motionTxt;
+        document.getElementById('btnPauseMotion').textContent = motionTxt;
+        document.getElementById('btnMotion').classList.toggle('on', prefs.reducedMotion);
+        document.getElementById('btnPauseMotion').classList.toggle('on', prefs.reducedMotion);
+
+        // Difficulty buttons
+        document.getElementById('diffHardBtn').className = `diff-btn ${prefs.difficulty === 'HARD' ? 'active-hard' : ''}`;
+        document.getElementById('diffExtremeBtn').className = `diff-btn ${prefs.difficulty === 'EXTREME' ? 'active-extreme' : ''}`;
+
+        document.getElementById('dailySeedNote').textContent = `📅 Daily UTC Course: ${getUtcDateString()} • ${prefs.difficulty} • ${getProfileDisplayName()}`;
+      }
+
+      // =========================================================================
+      // 14. GAME FLOW (START, PAUSE, RESUME, ARREST, MODALS)
+      // =========================================================================
+      function hideAllOverlays() {
+        document.querySelectorAll('.overlay').forEach((el) => el.classList.remove('active'));
+      }
+
+      function startRun() {
+        sfx.unlock();
+        clearEntities();
+        hideAllOverlays();
+
+        const diff = DIFFICULTIES[prefs.difficulty] || DIFFICULTIES.HARD;
+        state.diff = diff;
+        state.mode = 'PLAYING';
+        const dailySeed = hashString(`pudding3d_${getUtcDateString()}_${diff.id}`);
+        state.rng = mulberry32(dailySeed);
+
+        state.runTime = 0;
+        state.dist = 0;
+        state.speed = diff.baseSpeed;
+        state.maxSpeedReached = diff.baseSpeed;
+        state.policeGap = diff.startGap;
+        state.biomeIdx = 0;
+        state.lap = 1;
+        state.closeDodges = 0;
+        state.dodgePips = 0;
+        state.pileups = 0;
+        state.rampageTimer = 0;
+        state.invulnTimer = 0;
+        state.stumbleTimer = 0;
+        state.shakeTimer = 0;
+        state.hitFlashTimer = 0;
+        state.nextSpawnDist = 16;
+        state.interceptorTimer = diff.interceptorInterval * 0.72;
+
+        state.p = {
+          x: 0, y: 0, z: 0,
+          vx: 0, vy: 0, vz: 0,
+          jumpsLeft: 2, flipAngle: 0, flipping: false,
+          slideTimer: 0, dashTimer: 0, dashCd: 0,
+          dashDirX: 0, dashDirZ: -1, runPhase: 0
+        };
+
+        // Reset chunks to biome 0
+        for (let i = 0; i < roadChunks.length; i++) {
+          roadChunks[i].group.position.z = 18 - i * CHUNK_LEN;
+          if (roadChunks[i].biomeIdx !== 0) {
+            roadChunks[i].biomeIdx = 0;
+            populateChunkProps(roadChunks[i].propsGroup, 0);
+          }
+        }
+
+        cachedBest = getPersonalBest(diff.id);
+        cachedLeaderboard = getCombinedLeaderboard('today', diff.id);
+        updateJumpPips();
+        updateHud();
+
+        document.getElementById('hud').style.display = 'flex';
+      }
+
+      function pauseGame() {
+        if (state.mode !== 'PLAYING') return;
+        state.mode = 'PAUSED';
+        endDrag();
+        document.getElementById('pauseOverlay').classList.add('active');
+      }
+
+      function resumeGame() {
+        if (state.mode !== 'PAUSED') return;
+        state.mode = 'PLAYING';
+        document.getElementById('pauseOverlay').classList.remove('active');
+      }
+
+      function returnToTitle() {
+        state.mode = 'TITLE';
+        endDrag();
+        clearEntities();
+        hideAllOverlays();
+        document.getElementById('hud').style.display = 'none';
+        document.getElementById('titleOverlay').classList.add('active');
+        applyLocalization();
+      }
+
+      function triggerArrest() {
+        if (state.mode === 'ARRESTED') return;
+        state.mode = 'ARRESTED';
+        endDrag();
+        sfx.arrest();
+
+        const finalDist = Math.floor(state.dist);
+        const prevBest = getPersonalBest(state.diff.id);
+        const isNewRecord = finalDist > prevBest && finalDist > 0;
+
+        const entry = {
+          nameJa: getProfileDisplayName('ja'),
+          nameEn: getProfileDisplayName('en'),
+          dist: finalDist,
+          diff: state.diff.id,
+          date: getUtcDateString(),
+          isMe: true
+        };
+        if (finalDist > 0) {
+          scoresDB.push(entry);
+          scoresDB.sort((a, b) => b.dist - a.dist);
+          saveStorage();
+          pushScoreToSupabase(entry);
+        }
+
+        const ch = getCurrentCharge(finalDist);
+        const confList = prefs.lang === 'ja' ? CONFESSIONS_JA : CONFESSIONS_EN;
+        const conf = confList[finalDist % confList.length];
+
+        document.getElementById('aDist').textContent = `${finalDist} m`;
+        document.getElementById('aNewRecord').style.display = isNewRecord ? 'inline-block' : 'none';
+        document.getElementById('aCharge').textContent = prefs.lang === 'ja' ? ch.ja : ch.en;
+        document.getElementById('aConfession').textContent = conf;
+        document.getElementById('stBest').textContent = `${Math.max(prevBest, finalDist)} m`;
+        document.getElementById('stDodge').textContent = `${state.closeDodges}`;
+        document.getElementById('stPileup').textContent = `${state.pileups}`;
+        document.getElementById('stSpeed').textContent = `${state.maxSpeedReached.toFixed(1)} m/s (${state.diff.id})`;
+
+        document.getElementById('hud').style.display = 'none';
+        document.getElementById('arrestOverlay').classList.add('active');
+      }
+
+      // =========================================================================
+      // 15. PROFILE & LEADERBOARD MODALS
+      // =========================================================================
+      function populateProfileSelects() {
+        const w1Sel = document.getElementById('prWord1');
+        const w2Sel = document.getElementById('prWord2');
+        const flSel = document.getElementById('prFlag');
+        w1Sel.innerHTML = '';
+        w2Sel.innerHTML = '';
+        flSel.innerHTML = '';
+        WORD1_LIST.forEach((w, idx) => {
+          const opt = document.createElement('option');
+          opt.value = idx;
+          opt.textContent = `${w.ja} / ${w.en}`;
+          w1Sel.appendChild(opt);
+        });
+        WORD2_LIST.forEach((w, idx) => {
+          const opt = document.createElement('option');
+          opt.value = idx;
+          opt.textContent = `${w.ja} / ${w.en}`;
+          w2Sel.appendChild(opt);
+        });
+        FLAGS.forEach((fl) => {
+          const opt = document.createElement('option');
+          opt.value = fl;
+          opt.textContent = fl;
+          flSel.appendChild(opt);
+        });
+      }
+
+      function openProfileModal() {
+        document.getElementById('prWord1').value = profile.w1;
+        document.getElementById('prWord2').value = profile.w2;
+        document.getElementById('prNum').value = profile.num;
+        document.getElementById('prFlag').value = profile.flag;
+        document.getElementById('prPreview').textContent = getProfileDisplayName();
+        document.getElementById('profileOverlay').classList.add('active');
+      }
+
+      function syncProfilePreview() {
+        profile.w1 = Number(document.getElementById('prWord1').value) || 0;
+        profile.w2 = Number(document.getElementById('prWord2').value) || 0;
+        profile.num = Math.max(1, Math.min(99, Number(document.getElementById('prNum').value) || 1));
+        profile.flag = document.getElementById('prFlag').value || '🇯🇵';
+        document.getElementById('prPreview').textContent = getProfileDisplayName();
+      }
+
+      let rankScope = 'today';
+      let rankDiff = 'HARD';
+
+      function renderRanking() {
+        document.getElementById('tabToday').classList.toggle('on', rankScope === 'today');
+        document.getElementById('tabAllTime').classList.toggle('on', rankScope === 'all');
+        document.getElementById('tabDiffFilter').textContent = rankDiff === 'HARD' ? '🔥 HARD' : '👹 EXTREME';
+
+        const list = getCombinedLeaderboard(rankScope, rankDiff);
+        const container = document.getElementById('rankList');
+        container.innerHTML = '';
+        list.forEach((item, idx) => {
+          const row = document.createElement('div');
+          row.className = `rank-item ${item.isMe ? 'me' : ''}`;
+          const nm = prefs.lang === 'ja' ? item.nameJa : item.nameEn;
+          row.innerHTML = `<div class="rank-pos">#${idx + 1}</div><div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${nm}</div><div>${item.dist} m</div>`;
+          container.appendChild(row);
+        });
+      }
+
+      function openRankModal() {
+        rankDiff = prefs.difficulty;
+        document.getElementById('sbUrl').value = sbConfig.url || '';
+        document.getElementById('sbKey').value = sbConfig.key || '';
+        document.getElementById('sbTable').value = sbConfig.table || 'pudding_scores';
+        renderRanking();
+        document.getElementById('rankOverlay').classList.add('active');
+      }
+
+      // Wire UI Events
+      document.getElementById('diffHardBtn').addEventListener('click', () => {
+        prefs.difficulty = 'HARD';
+        saveStorage();
+        applyLocalization();
+      });
+      document.getElementById('diffExtremeBtn').addEventListener('click', () => {
+        prefs.difficulty = 'EXTREME';
+        saveStorage();
+        applyLocalization();
+      });
+
+      document.getElementById('btnStart').addEventListener('click', startRun);
+      document.getElementById('btnRetry').addEventListener('click', startRun);
+      document.getElementById('btnPauseRestart').addEventListener('click', startRun);
+      document.getElementById('btnResume').addEventListener('click', resumeGame);
+      document.getElementById('btnPauseTitle').addEventListener('click', returnToTitle);
+      document.getElementById('btnArrestTitle').addEventListener('click', returnToTitle);
+      document.getElementById('btnHudPause').addEventListener('click', pauseGame);
+
+      function toggleSound() {
+        prefs.muted = !prefs.muted;
+        sfx.muted = prefs.muted;
+        if (!prefs.muted) sfx.unlock();
+        saveStorage();
+        applyLocalization();
+      }
+      function toggleLang() {
+        prefs.lang = prefs.lang === 'ja' ? 'en' : 'ja';
+        saveStorage();
+        applyLocalization();
+        if (state.mode === 'PLAYING') updateHud();
+      }
+      function toggleMotion() {
+        prefs.reducedMotion = !prefs.reducedMotion;
+        saveStorage();
+        applyLocalization();
+      }
+
+      document.getElementById('btnSound').addEventListener('click', toggleSound);
+      document.getElementById('btnPauseSound').addEventListener('click', toggleSound);
+      document.getElementById('btnHudMute').addEventListener('click', toggleSound);
+      document.getElementById('btnLang').addEventListener('click', toggleLang);
+      document.getElementById('btnPauseLang').addEventListener('click', toggleLang);
+      document.getElementById('btnMotion').addEventListener('click', toggleMotion);
+      document.getElementById('btnPauseMotion').addEventListener('click', toggleMotion);
+
+      document.getElementById('btnOpenProfile').addEventListener('click', openProfileModal);
+      ['prWord1', 'prWord2', 'prNum', 'prFlag'].forEach((id) => {
+        document.getElementById(id).addEventListener('change', syncProfilePreview);
+      });
+      document.getElementById('btnPrRandom').addEventListener('click', () => {
+        profile.w1 = Math.floor(Math.random() * WORD1_LIST.length);
+        profile.w2 = Math.floor(Math.random() * WORD2_LIST.length);
+        profile.num = 1 + Math.floor(Math.random() * 99);
+        profile.flag = FLAGS[Math.floor(Math.random() * FLAGS.length)];
+        openProfileModal();
+      });
+      document.getElementById('btnPrSave').addEventListener('click', () => {
+        syncProfilePreview();
+        saveStorage();
+        applyLocalization();
+        document.getElementById('profileOverlay').classList.remove('active');
+        showToast(prefs.lang === 'ja' ? 'プロフィールを保存しました！' : 'Profile saved!');
+      });
+
+      document.getElementById('btnOpenRank').addEventListener('click', openRankModal);
+      document.getElementById('btnArrestRank').addEventListener('click', openRankModal);
+      document.getElementById('btnCloseRank').addEventListener('click', () => {
+        document.getElementById('rankOverlay').classList.remove('active');
+      });
+      document.getElementById('tabToday').addEventListener('click', () => { rankScope = 'today'; renderRanking(); });
+      document.getElementById('tabAllTime').addEventListener('click', () => { rankScope = 'all'; renderRanking(); });
+      document.getElementById('tabDiffFilter').addEventListener('click', () => {
+        rankDiff = rankDiff === 'HARD' ? 'EXTREME' : 'HARD';
+        renderRanking();
+      });
+      document.getElementById('btnSbSave').addEventListener('click', () => {
+        sbConfig.url = document.getElementById('sbUrl').value.trim();
+        sbConfig.key = document.getElementById('sbKey').value.trim();
+        sbConfig.table = document.getElementById('sbTable').value.trim() || 'pudding_scores';
+        saveStorage();
+        showToast(prefs.lang === 'ja' ? '同期設定を保存しました' : 'Supabase sync settings saved');
+      });
+
+      // =========================================================================
+      // 16. RESPONSIVE RESIZE & FIXED-TIMESTEP MAIN LOOP
+      // =========================================================================
+      function handleResize() {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        renderer.setSize(w, h, false);
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+      }
+      window.addEventListener('resize', handleResize);
+
+      let lastTime = 0;
+      let accumulator = 0;
+
+      function animate(now) {
+        requestAnimationFrame(animate);
+        if (!lastTime) lastTime = now;
+        const rawDt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+
+        if (state.mode === 'PLAYING') {
+          accumulator += rawDt;
+          while (accumulator >= FIXED_DT) {
+            stepSimulation(FIXED_DT);
+            accumulator -= FIXED_DT;
+            if (state.mode !== 'PLAYING') break;
+          }
+          updateHud();
+        }
+
+        updateVisuals(rawDt, now * 0.001);
+        renderer.render(scene, camera);
+      }
+
+      // Initialize cleanly on window load
+      window.addEventListener('load', () => {
+        loadStorage();
+        populateProfileSelects();
+        applyLocalization();
+        handleResize();
+        requestAnimationFrame(animate);
+      });
+    })();
+  </script>
+</body>
+</html>
